@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "رفيقي – Assistance S.C.R.V",
+  "short_name": "رفيقي",
+  "description": "Assistance routière sur l’autoroute Est-Ouest — مؤسسة الرفيق لتصليح المركبات",
+  "lang": "ar",
+  "dir": "auto",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#1f6b45",
+  "categories": ["travel", "utilities"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
