@@ -1,0 +1,18 @@
+{
+  "name": "scrv-backend",
+  "version": "2.9.0",
+  "description": "S.C.R.V driver app backend (requests + subscribers + drivers, PostgreSQL)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "import-json": "node scripts/import-json.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}
