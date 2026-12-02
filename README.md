@@ -25,7 +25,7 @@ With Node 20.6+ you can put these in a `.env` file (see `.env.example`) and run 
 
 1. Stop the running server (Ctrl + C in its window, or stop the service).
 2. Copy the new files over the old ones (keep your `.env`).
-3. Start it again: `node --env-file=.env server.js` (run `npm install` first if `package.json` changed). The first lines show `[scrv] version 2.10`.
+3. Start it again: `node --env-file=.env server.js` (run `npm install` first if `package.json` changed). The first lines show `[scrv] version 2.11`.
    If it says `port 3000 is already used — another server (probably the old version) is still running`, the old one was not stopped:
    find its window and press Ctrl + C (or end the `node` process in the Task Manager), then start again.
 
@@ -191,14 +191,23 @@ How it maps to the integration checklist:
   - a phone notification "Nouvelle mission R0000x" is shown if he allowed notifications (button **🔔 Activer les notifications**); tapping it opens the app.
   - Browsers only play sound after a first touch: after reopening the app, a **🔊 Activer le son des alertes** button appears until he touches the screen.
   - He cannot go "En route" before accepting. **Refuser** asks for a reason (déjà en intervention, trop loin, véhicule ou matériel indisponible, autre): the request goes back to "Nouvelle" without intervenant, and the admin reads "Refusée par l’intervenant X : motif" and assigns someone else.
-  - Admin panel, under the intervenant: "⏳ En attente d’acceptation · n min" (red after 3 minutes) or "✓ Acceptée à hh:mm". A request he takes himself from "Demandes disponibles" counts as accepted.
+  - Admin panel, under the intervenant: "⏳ En attente d’acceptation · n min" (red after 3 minutes) or "✓ Acceptée à hh:mm". A request given to him because the admin accepted his proposal (see below) counts as accepted.
   - The green banner "🔔 Nouvelle mission : R0000x · panne" lists only the missions still waiting for his answer. A mission leaves it as soon as he accepts or refuses it, or the admin gives it to another intervenant, cancels it or finishes it; the banner closes by itself when none is left (OK still closes it at once).
   - If an acceptance does not go through, the app says so ("La mission n’a pas pu être acceptée…") instead of doing nothing.
   - Sound and counter work while the app is open (also in the background on Android, less often). For alerts with the app fully closed, a push server would be needed.
 - **Mes missions**: the list refreshes every 5 seconds. Each card shows the steps (Assignée → En route → Sur place → Terminée), the customer (📞 Appeler), vehicle, position (🧭 Itinéraire opens Google Maps directions), station, payment, note and ETA.
 - One big button for the next step: **🚗 En route → 📍 Sur place → ✅ Terminée** (Terminée asks for confirmation and warns if cash was not marked as received).
 - **✖ Annuler la mission**: the intervenant must choose a reason (client injoignable, déjà dépanné, véhicule introuvable, panne hors services, or "Autre" with text). The admin sees "Annulée par l’intervenant X : motif" under the status and in the history, and can reopen the request as "Nouvelle".
-- **Demandes disponibles**: unassigned requests he can take himself. **Aujourd’hui**: his finished and cancelled missions of the day.
+- **Demandes disponibles**: unassigned requests he can **propose himself for** (**Proposer mon intervention**) — see "Proposals" below. **Aujourd’hui**: his finished and cancelled missions of the day.
+
+## Proposals: "Proposer mon intervention" (v2.11)
+
+An intervenant no longer grabs a request: the button sends a **proposal** and the administrator decides.
+
+- Driver: the card shows "⏳ Proposition envoyée — en attente de validation" (with **Retirer ma proposition**). When the admin decides, the app shows a message (and a phone notification if allowed): **accepted** → the mission appears in "Mes missions" already accepted (no second "Accepter"); **refused / given to someone else** → "Merci pour votre initiative 👍". A refused proposal cannot be sent again for the same request. At most 5 proposals can wait at the same time.
+- Admin, "Demandes" tab: on a *Nouvelle* request, the box **🙋 Intervenants volontaires** lists every volunteer with his record and **✓ Accepter la proposition** / **✖ Refuser la proposition**. Accepting assigns the request to him (status *Assignée*, already accepted) and closes the other proposals. Assigning someone by hand in the "Intervenant" list also settles the proposals (the matching one is "accepted"). A toast announces each new proposal; the filter chip **🙋 Propositions** shows only those requests.
+- **Record / encouragement**: every proposal is an *initiative* and counts in the intervenant's record **whatever the decision** (accepted, refused, or given to someone else). Only a proposal he withdraws himself does not count. The driver sees `🌱/🥉/🥈/🥇 n initiatives · n acceptées · n terminées` under his name (levels at 5, 20 and 50 initiatives); the admin sees the same in the "Intervenants" tab (column *Initiatives*) and next to each volunteer. A refusal never penalises him.
+- Table `request_offers` (one row per request + intervenant, created automatically at start-up). Proposals made before v2.11 are not in the record (the old "claim" assigned the request at once).
 
 ## Installing the apps on a phone (رفيقي and رفيقي Intervenant)
 
@@ -267,13 +276,14 @@ Public
 Driver (Authorization: Bearer <token from login>, valid 12 h)
 - POST  /api/driver/login               {ph, pin}  (rate limited)
 - GET   /api/driver/requests            my open jobs + unassigned new requests (no customer details until claimed)
-- PATCH /api/driver/requests/:id        {action:'accept'} | {action:'refuse', reason} | {action:'claim'} | {status: enroute|arrived|done, etaMin} | {status:'cancelled', reason} | {paymentStatus:'paid'} (cash only)  — any other action → 400 {field:'action'}
+- PATCH /api/driver/requests/:id        {action:'accept'} | {action:'refuse', reason} | {action:'claim'} (= proposal, status stays *new*; answer has `offer`) | {action:'withdraw'} | {status: enroute|arrived|done, etaMin} | {status:'cancelled', reason} | {paymentStatus:'paid'} (cash only)  — any other action → 400 {field:'action'}
 
 Admin (Authorization: Bearer <token from POST /api/admin/login {username, password}>, valid 12 h, or ADMIN_TOKEN)
 - GET   /api/admin/me                    logged-in account (+ station for a station account)
 - GET/POST /api/admin/admins, PATCH /api/admin/admins/:id   (main account only: username, nm, password, active, stationId — null = all stations)
 - GET/POST /api/admin/drivers, PATCH /api/admin/drivers/:id   (nm, ph, pin, active, stationId — station accounts: own station only)
-- GET   /api/admin/requests?status=&q=&limit=   (limit 1–1000, default 200)
+- GET   /api/admin/requests?status=&q=&limit=   (limit 1–1000, default 200); each request has `offers` (pending proposals with the intervenant's record)
+- PATCH /api/admin/offers/:id            {status:'accepted'|'refused', note?}  accepted → request assigned to him; 409 closed / offer_closed / driver_inactive / other_station
 - PATCH /api/admin/requests/:id|ref      status, etaMin, paymentStatus, note, driverId (null to unassign), stationId (null to remove; 409 station_unavailable)
 - GET   /api/admin/proofs?requestId=|subscriberCode=   proofs (newest first); GET /api/admin/proofs/:id = the file; PATCH {status:'accepted'|'refused', note}
 - GET/POST /api/admin/stations, PATCH/DELETE /api/admin/stations/:id   (nm, lat, lng, place, ph, available; DELETE → 409 in_use if used)

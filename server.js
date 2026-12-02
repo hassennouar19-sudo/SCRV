@@ -27,7 +27,7 @@ const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replac
 const PAY = payments.load();          // online card payment provider (see payments.js)
 // version of this server program; the admin and intervenant pages compare it with their own and warn when the server
 // was not restarted after an update (the pages are read from disk at each visit, the program only when it starts)
-const APP_VERSION = '2.10';
+const APP_VERSION = '2.11';
 const FB_MAX = 10;                    // feedback scale 1..FB_MAX (database accepts up to 10)
 
 /* ---- Business rules (the server is the source of truth for prices) ---- */
@@ -208,6 +208,13 @@ const REQ_COLS = `r.*, d.nm AS driver_name, d.ph AS driver_ph, sb.pack AS sub_pa
   st.nm AS st_nm, st.lat AS st_lat, st.lng AS st_lng, st.place AS st_place, st.ph AS st_ph, st.available AS st_available`;
 const REQ_HISTORY = `COALESCE((SELECT json_agg(json_strip_nulls(json_build_object('status', h.status, 'at', h.at, 'by', h.by, 'note', h.note)) ORDER BY h.id)
   FROM request_history h WHERE h.request_id = r.id), '[]'::json) AS history`;
+// pending proposals of intervenants for a request (admin view), with the record of each intervenant
+const REQ_OFFERS = `COALESCE((SELECT json_agg(json_build_object('id', o.id, 'driverId', o.driver_id, 'driverName', od.nm, 'at', o.created_at,
+    'stats', json_build_object(
+      'initiatives', (SELECT count(*)::int FROM request_offers x WHERE x.driver_id = o.driver_id AND x.status <> 'withdrawn'),
+      'accepted',    (SELECT count(*)::int FROM request_offers x WHERE x.driver_id = o.driver_id AND x.status = 'accepted'),
+      'done',        (SELECT count(*)::int FROM requests x WHERE x.driver_id = o.driver_id AND x.status = 'done'))) ORDER BY o.created_at)
+  FROM request_offers o JOIN drivers od ON od.id = o.driver_id WHERE o.request_id = r.id AND o.status = 'pending'), '[]'::json) AS offers`;
 function reqObj(r) {
   const payer = r.payer_type === 'subscriber'
     ? { type: 'subscriber', subscriberId: r.subscriber_id, code: r.payer_code, nm: r.payer_nm, ph: r.payer_ph, pl: r.payer_pl, vt: r.payer_vt, pack: r.sub_pack || null, formula: formulaOf(r.sub_pack) }
@@ -223,6 +230,7 @@ function reqObj(r) {
   };
   if (r.ph_count !== undefined) Object.assign(o, { phKey: r.ph_key, plKey: r.pl_key, phCount: r.ph_count, plCount: r.pl_count });
   if (r.history) o.history = r.history.map(h => ({ ...h, at: new Date(h.at).toISOString() }));
+  if (r.offers) o.offers = r.offers.map(x => ({ ...x, at: new Date(x.at).toISOString() }));
   return o;
 }
 function driverView(r, mine) {
@@ -233,7 +241,7 @@ function driverView(r, mine) {
     payment: r.payment && { method: r.payment.method, amount: r.payment.amount, status: r.payment.status }, cancelReason: r.cancelReason, acceptedAt: r.acceptedAt };
 }
 async function loadRequest(c, id) {
-  const { rows } = await c.query(`SELECT ${REQ_COLS}, ${REQ_HISTORY} ${REQ_FROM} WHERE r.id = $1`, [id]);
+  const { rows } = await c.query(`SELECT ${REQ_COLS}, ${REQ_HISTORY}, ${REQ_OFFERS} ${REQ_FROM} WHERE r.id = $1`, [id]);
   return reqObj(rows[0]);
 }
 async function lockRequest(c, where, key) {
@@ -247,6 +255,49 @@ async function writeRequest(c, r, events, by, now, note) {
     [r.id, r.status, r.eta_min, r.note, r.driver_id, r.pay_status, now, r.station_id || null, r.cancel_reason || null, r.accepted_at || null]);
   for (const st of events) await c.query('INSERT INTO request_history (request_id, status, at, by, note) VALUES ($1, $2, $3, $4, $5)',
     [r.id, st, now, by, note || null]);
+}
+
+/* ---- Proposals ("Prendre cette demande" = the intervenant offers to take the job; an admin decides) ---- */
+const MAX_PENDING_OFFERS = 5;   // open proposals at the same time per intervenant: stops "grab everything" and keeps the record honest
+// once a request is assigned (by an offer or by hand) or closed: the offerer is "accepted", the other open offers are "expired".
+// All of them stay in the record as initiatives.
+async function settleOffers(c, r, by, now) {
+  if (r.driver_id) await c.query(`UPDATE request_offers SET status = CASE WHEN driver_id = $2 THEN 'accepted' ELSE 'expired' END, decided_at = $3, decided_by = $4
+    WHERE request_id = $1 AND status = 'pending'`, [r.id, r.driver_id, now, by]);
+  else if (r.status === 'done' || r.status === 'cancelled') await c.query(`UPDATE request_offers SET status = 'expired', decided_at = $2, decided_by = $3
+    WHERE request_id = $1 AND status = 'pending'`, [r.id, now, by]);
+}
+const myOffer = async (c, requestId, driverId) =>
+  ((await c.query('SELECT status FROM request_offers WHERE request_id = $1 AND driver_id = $2', [requestId, driverId])).rows[0] || {}).status || null;
+async function decideOffer(id, b, who) {
+  if (!/^[0-9]{1,15}$/.test(String(id))) throw new HttpError(404, 'not_found');
+  const status = oneOf(b.status, ['accepted', 'refused'], 'status');
+  const note = b.note == null || b.note === '' ? null : str(b.note, 1, 200, 'note');
+  const S = who && who.stationId ? who.stationId : null, by = 'admin:' + (who ? who.username : 'admin');
+  return tx(async c => {
+    const o0 = (await c.query('SELECT request_id FROM request_offers WHERE id = $1', [id])).rows[0];
+    if (!o0) throw new HttpError(404, 'not_found');
+    const r = await lockRequest(c, 'id = $1', o0.request_id);                                // same lock order as every other request change
+    const o = (await c.query('SELECT * FROM request_offers WHERE id = $1 FOR UPDATE', [id])).rows[0];
+    if (S && !(r.station_id === S || (r.station_id === null && r.status === 'new'))) throw new HttpError(404, 'not_found');
+    if (o.status !== 'pending') throw new HttpError(409, 'offer_closed');
+    const now = new Date();
+    if (status === 'refused') {
+      await c.query("UPDATE request_offers SET status = 'refused', decided_at = $2, decided_by = $3, note = $4 WHERE id = $1", [id, now, by, note]);
+    } else {
+      if (r.status !== 'new' || r.driver_id) throw new HttpError(409, 'closed');            // somebody else got it in the meantime
+      const d = (await c.query('SELECT id, active, station_id FROM drivers WHERE id = $1', [o.driver_id])).rows[0];
+      if (!d || !d.active) throw new HttpError(409, 'driver_inactive');
+      if (S && d.station_id !== S) throw new HttpError(409, 'other_station');
+      if (!r.station_id && (d.station_id || S)) r.station_id = d.station_id || S;
+      r.driver_id = d.id; r.status = 'assigned'; r.eta_min = null;
+      r.accepted_at = now;                                                                   // he asked for it: no second "accept" needed
+      await writeRequest(c, r, ['assigned'], by, now);
+      await settleOffers(c, r, by, now);                                                     // this one → accepted, the others → expired
+      if (note) await c.query('UPDATE request_offers SET note = $2 WHERE id = $1', [id, note]);
+    }
+    return loadRequest(c, r.id);
+  });
 }
 
 function send(res, status, obj) {
@@ -476,6 +527,7 @@ async function patchRequest(key, b, who) {
     if ('pay' in want && r.pay_method) r.pay_status = want.pay;
     if ('note' in want) r.note = want.note;
     await writeRequest(c, r, events, 'admin:' + (who ? who.username : 'admin'), now);
+    await settleOffers(c, r, 'admin:' + (who ? who.username : 'admin'), now);   // assigned by hand: the matching proposal counts as accepted
     return loadRequest(c, r.id);
   });
 }
@@ -552,11 +604,11 @@ async function patchDriver(id, b, who) {
 }
 
 async function driverPatchRequest(d, id, b) {
-  const claim = b.action === 'claim', accept = b.action === 'accept', refuse = b.action === 'refuse';
+  const claim = b.action === 'claim', accept = b.action === 'accept', refuse = b.action === 'refuse', withdraw = b.action === 'withdraw';
   let st, eta, reason, cash = false;
-  if (b.action !== undefined && !claim && !accept && !refuse) bad('action');   // never ignore an action silently
+  if (b.action !== undefined && !claim && !accept && !refuse && !withdraw) bad('action');   // never ignore an action silently
   if (refuse) reason = str(b.reason, 3, 200, 'reason');
-  if (!claim && !accept && !refuse) {
+  if (!claim && !accept && !refuse && !withdraw) {
     if ('status' in b) st = oneOf(b.status, ['enroute', 'arrived', 'done', 'cancelled'], 'status');
     if (st === 'cancelled') reason = str(b.reason, 3, 200, 'reason');   // the intervenant must say why
     if ('etaMin' in b) eta = b.etaMin === null ? null : int(b.etaMin, 0, 600, 'etaMin');
@@ -566,14 +618,24 @@ async function driverPatchRequest(d, id, b) {
     // FOR UPDATE: two drivers claiming at the same moment are served one after the other
     const r = await lockRequest(c, 'id = $1', id);
     const now = new Date(), events = [];
-    if (claim) {
-      if (r.driver_id && r.driver_id !== d.id) throw new HttpError(409, 'already_taken');
-      if (r.driver_id !== d.id) {
+    if (claim || withdraw) {
+      // "Take this request" is a PROPOSAL: the job stays in the pool until an admin accepts the offer (see decideOffer)
+      const o = (await c.query('SELECT * FROM request_offers WHERE request_id = $1 AND driver_id = $2 FOR UPDATE', [r.id, d.id])).rows[0];
+      if (withdraw) {
+        if (!o || o.status !== 'pending') throw new HttpError(409, 'no_offer');
+        await c.query("UPDATE request_offers SET status = 'withdrawn', decided_at = $2, decided_by = $3 WHERE id = $1", [o.id, now, 'driver:' + d.nm]);
+      } else if (r.driver_id !== d.id) {
+        if (r.driver_id) throw new HttpError(409, 'already_taken');
         if (r.status !== 'new') throw new HttpError(409, 'closed');
         if (d.station_id && r.station_id && r.station_id !== d.station_id) throw new HttpError(409, 'already_taken');   // another station's job
-        r.driver_id = d.id; r.status = 'assigned'; events.push('assigned');
-        r.accepted_at = now;                                // he chose it himself
-        if (d.station_id && !r.station_id) r.station_id = d.station_id;
+        if (o && o.status === 'refused') throw new HttpError(409, 'offer_refused');           // the admin already said no for this request
+        if (!o || o.status !== 'pending') {
+          const n = (await c.query(`SELECT count(*)::int AS n FROM request_offers o JOIN requests q ON q.id = o.request_id
+            WHERE o.driver_id = $1 AND o.status = 'pending' AND q.status = 'new'`, [d.id])).rows[0].n;
+          if (n >= MAX_PENDING_OFFERS) throw new HttpError(409, 'too_many_offers');
+          if (!o) await c.query('INSERT INTO request_offers (request_id, driver_id) VALUES ($1, $2)', [r.id, d.id]);
+          else await c.query("UPDATE request_offers SET status = 'pending', created_at = $2, decided_at = NULL, decided_by = NULL, note = NULL WHERE id = $1", [o.id, now]);
+        }
       }
     } else if (accept || refuse) {
       if (r.driver_id !== d.id) throw new HttpError(403, 'not_yours');
@@ -596,9 +658,9 @@ async function driverPatchRequest(d, id, b) {
       if (eta !== undefined) { if (r.status === 'done') throw new HttpError(409, 'closed'); r.eta_min = eta; }
       if (cash) { if (r.pay_method !== 'cash') throw new HttpError(403, 'cash_only'); r.pay_status = 'paid'; } // drivers may only confirm cash
     }
-    await writeRequest(c, r, events, 'driver:' + d.nm, now, refuse ? 'refused: ' + reason : reason);
+    if (!claim && !withdraw) await writeRequest(c, r, events, 'driver:' + d.nm, now, refuse ? 'refused: ' + reason : reason);
     const v = await loadRequest(c, r.id);
-    return driverView(v, v.driverId === d.id);
+    return { ...driverView(v, v.driverId === d.id), offer: await myOffer(c, r.id, d.id) };
   });
 }
 
@@ -1081,12 +1143,18 @@ async function api(req, res, url) {
     const d = await authDriver(req);
     if (m === 'GET' && p === '/api/driver/requests') {
       const { rows } = await pool.query(
-        `SELECT ${REQ_COLS} ${REQ_FROM}
+        `SELECT ${REQ_COLS}, (SELECT o.status FROM request_offers o WHERE o.request_id = r.id AND o.driver_id = $1) AS my_offer ${REQ_FROM}
          WHERE (r.driver_id = $1 AND (r.status = ANY($2) OR r.updated_at >= ${TODAY_SQL(3)}))
             OR (r.driver_id IS NULL AND r.status = 'new' AND ($4::uuid IS NULL OR r.station_id IS NULL OR r.station_id = $4))
          ORDER BY r.seq DESC`, [d.id, OPEN, APP_TZ, d.station_id || null]);
       const st = d.station_id ? (await pool.query('SELECT nm, place FROM stations WHERE id = $1', [d.station_id])).rows[0] : null;
-      return send(res, 200, { driver: { ...pubDriver(d), station: st || null }, requests: rows.map(reqObj).map(r => driverView(r, r.driverId === d.id)) });
+      // his record: every proposal is an initiative (refused ones too); only a withdrawn proposal does not count
+      const rec = (await pool.query(`SELECT (count(*) FILTER (WHERE status <> 'withdrawn'))::int AS initiatives, (count(*) FILTER (WHERE status = 'accepted'))::int AS accepted,
+          (count(*) FILTER (WHERE status = 'refused'))::int AS refused,
+          (SELECT count(*)::int FROM requests q WHERE q.driver_id = $1 AND q.status = 'done') AS done
+        FROM request_offers WHERE driver_id = $1`, [d.id])).rows[0];
+      return send(res, 200, { driver: { ...pubDriver(d), station: st || null }, stats: rec,
+        requests: rows.map(row => { const r = reqObj(row); return { ...driverView(r, r.driverId === d.id), offer: row.my_offer || null }; }) });
     }
     if (m === 'PATCH' && (g = p.match(/^\/api\/driver\/requests\/([A-Za-z0-9_-]{10,40})$/))) return send(res, 200, await driverPatchRequest(d, g[1], await readBody(req)));
     throw new HttpError(404, 'not_found');
@@ -1128,7 +1196,7 @@ async function api(req, res, url) {
       const st = url.searchParams.get('status') || null, q = (url.searchParams.get('q') || '').toLowerCase();
       const lim = Math.min(Math.max(parseInt(url.searchParams.get('limit'), 10) || 200, 1), 1000);
       const { rows } = await pool.query(
-        `SELECT ${REQ_COLS}, ${REQ_HISTORY},
+        `SELECT ${REQ_COLS}, ${REQ_HISTORY}, ${REQ_OFFERS},
            (SELECT count(*)::int FROM requests x WHERE x.ph_key = r.ph_key AND ${SEES('x', 4)}) AS ph_count,
            (SELECT count(*)::int FROM requests x WHERE x.pl_key = r.pl_key AND ${SEES('x', 4)}) AS pl_count
          ${REQ_FROM}
@@ -1191,9 +1259,12 @@ async function api(req, res, url) {
     if (m === 'GET' && p === '/api/admin/drivers') {
       const { rows } = await pool.query(
         `SELECT d.*, (SELECT count(*)::int FROM requests r WHERE r.driver_id = d.id AND r.status = ANY($1)) AS open_jobs,
-                     (SELECT count(*)::int FROM requests r WHERE r.driver_id = d.id AND r.status = 'done') AS done_jobs
+                     (SELECT count(*)::int FROM requests r WHERE r.driver_id = d.id AND r.status = 'done') AS done_jobs,
+                     (SELECT count(*)::int FROM request_offers o WHERE o.driver_id = d.id AND o.status <> 'withdrawn') AS initiatives,
+                     (SELECT count(*)::int FROM request_offers o WHERE o.driver_id = d.id AND o.status = 'accepted') AS offers_accepted,
+                     (SELECT count(*)::int FROM request_offers o WHERE o.driver_id = d.id AND o.status = 'refused') AS offers_refused
          FROM drivers d WHERE ($2::uuid IS NULL OR d.station_id = $2) ORDER BY d.created_at DESC`, [OPEN, S]);
-      return send(res, 200, rows.map(d => ({ ...pubDriver(d), openJobs: d.open_jobs, doneJobs: d.done_jobs })));
+      return send(res, 200, rows.map(d => ({ ...pubDriver(d), openJobs: d.open_jobs, doneJobs: d.done_jobs, initiatives: d.initiatives, offersAccepted: d.offers_accepted, offersRefused: d.offers_refused })));
     }
     if (m === 'POST' && p === '/api/admin/drivers') return send(res, 201, await createDriver(await readBody(req), who));
     if (m === 'PATCH' && (g = p.match(/^\/api\/admin\/drivers\/([A-Za-z0-9-]+)$/))) return send(res, 200, await patchDriver(g[1], await readBody(req), who));
@@ -1208,6 +1279,7 @@ async function api(req, res, url) {
       return sendCsv(res, 'subscribers.csv', toCsv(['code', 'created', 'status', 'name', 'phone', 'plate', 'vehicle', 'pack', 'formula', 'amount', 'pay_method', 'pay_status', 'activated', 'expires'],
         rows.map(subObj).map(s => [s.code, s.createdAt, s.effectiveStatus, s.nm, s.ph, s.pl, s.vt, s.pack, s.formula, s.amount, s.payment.method, s.payment.status, s.activatedAt, s.expiresAt])));
     }
+    if (m === 'PATCH' && (g = p.match(/^\/api\/admin\/offers\/([0-9]{1,15})$/))) return send(res, 200, await decideOffer(g[1], await readBody(req), who));
     if (m === 'PATCH' && (g = p.match(/^\/api\/admin\/requests\/([A-Za-z0-9_-]+)$/))) return send(res, 200, await patchRequest(g[1], await readBody(req), who));
     if (m === 'PATCH' && (g = p.match(/^\/api\/admin\/subscribers\/([A-Za-z0-9-]+)$/))) return send(res, 200, await patchSubscriber(g[1], await readBody(req), who));
   }
