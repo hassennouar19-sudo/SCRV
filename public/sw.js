@@ -1,6 +1,6 @@
 // رفيقي / S.C.R.V service worker: lets the customer and intervenant apps be installed and open without network.
 // Network first (always the latest version when online); /api/ and the admin panel are never cached.
-const CACHE = 'rafiki-v5';
+const CACHE = 'rafiki-v6';
 const SHELL = ['/', '/driver.html', '/driver-i18n.js', '/logo.png', '/icon-192.png', '/driver-192.png', '/manifest.webmanifest', '/driver.webmanifest'];
 
 self.addEventListener('install', e => {
