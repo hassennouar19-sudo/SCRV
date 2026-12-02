@@ -426,6 +426,22 @@ async function createSubscriber(b) {
   throw new Error('could not generate a unique subscriber code');
 }
 
+/* ---- Service area: the east-west motorway ----
+   The stations stand along it, so the road is approximated by the line through the stations, west to east. A request farther than
+   HIGHWAY_MAX_KM from that line is refused with a friendly message (off_road). 0 = no limit. No position or fewer than 2 stations = no check. */
+const HIGHWAY_MAX_KM = process.env.HIGHWAY_MAX_KM === undefined || process.env.HIGHWAY_MAX_KM === '' ? 15 : Math.max(0, Number(process.env.HIGHWAY_MAX_KM) || 0);
+function kmToCorridor(pt, stations) {
+  if (stations.length < 2) return 0;
+  const kx = 111.32 * Math.cos(pt.lat * Math.PI / 180), ky = 110.57;
+  const P = stations.slice().sort((a, b) => a.lng - b.lng).map(q => ({ x: (q.lng - pt.lng) * kx, y: (q.lat - pt.lat) * ky }));   // the customer is the origin
+  let best = Infinity;
+  for (let i = 0; i < P.length - 1; i++) {
+    const a = P[i], b = P[i + 1], dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+    const u = L2 ? Math.max(0, Math.min(1, -(a.x * dx + a.y * dy) / L2)) : 0;
+    best = Math.min(best, Math.hypot(a.x + u * dx, a.y + u * dy));
+  }
+  return best;
+}
 async function createRequest(b, ip) {
   const fault = oneOf(b.fault, FAULTS, 'fault');
   const lang = LANGS.includes(b.lang) ? b.lang : 'fr';
@@ -453,15 +469,27 @@ async function createRequest(b, ip) {
     p = { type: 'guest', subscriberId: null, code: null, nm: str(b.nm, 2, 80, 'nm'), ph: phone(b.ph), pl: str(b.pl, 3, 20, 'pl'), vt: oneOf(b.vt, VEHICLES, 'vt'),
       consent: consent(b.consent), pm, amount: INTERVENTION_FEE, payStatus: 'pending' };
   }
+  const stationsAll = lat === null ? [] : (await pool.query('SELECT id, lat, lng, available FROM stations')).rows;
+  if (HIGHWAY_MAX_KM > 0 && lat !== null && kmToCorridor({ lat, lng }, stationsAll) > HIGHWAY_MAX_KM) throw new HttpError(422, 'off_road');   // before anything is saved or paid
   const now = new Date(), id = crypto.randomBytes(12).toString('base64url');
   const ref = await tx(async c => {
+    // the new request comes with the closest available station (straight line, instant): its intervenants see it, the others do not.
+    // No position or no available station: left empty, the admin chooses.
+    let stationId = null;
+    if (lat !== null) {
+      let best = Infinity;
+      for (const st of stationsAll.filter(x => x.available)) {
+        const k = straightKm({ lat, lng }, st);
+        if (k < best) { best = k; stationId = st.id; }
+      }
+    }
     const seq = Number((await c.query("SELECT nextval('request_ref_seq') AS n")).rows[0].n);
     const ref = 'R' + String(seq).padStart(5, '0');
     await c.query(
       `INSERT INTO requests (id, seq, ref, status, fault, lang, lat, lng, acc, payer_type, subscriber_id, payer_code, payer_nm, payer_ph, payer_pl, payer_vt,
-         payer_consent, pay_method, pay_amount, pay_status, created_at, updated_at)
-       VALUES ($1,$2,$3,'new',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$20)`,
-      [id, seq, ref, fault, lang, lat, lng, acc, p.type, p.subscriberId, p.code, p.nm, p.ph, p.pl, p.vt, p.consent, p.pm, p.amount, p.payStatus, now]);
+         payer_consent, pay_method, pay_amount, pay_status, created_at, updated_at, station_id)
+       VALUES ($1,$2,$3,'new',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$20,$21)`,
+      [id, seq, ref, fault, lang, lat, lng, acc, p.type, p.subscriberId, p.code, p.nm, p.ph, p.pl, p.vt, p.consent, p.pm, p.amount, p.payStatus, now, stationId]);
     await c.query("INSERT INTO request_history (request_id, status, at) VALUES ($1, 'new', $2)", [id, now]);
     return ref;
   });
@@ -627,7 +655,7 @@ async function driverPatchRequest(d, id, b) {
       } else if (r.driver_id !== d.id) {
         if (r.driver_id) throw new HttpError(409, 'already_taken');
         if (r.status !== 'new') throw new HttpError(409, 'closed');
-        if (d.station_id && r.station_id && r.station_id !== d.station_id) throw new HttpError(409, 'already_taken');   // another station's job
+        if (d.station_id && r.station_id !== d.station_id) throw new HttpError(409, 'already_taken');   // not his station's job
         if (o && o.status === 'refused') throw new HttpError(409, 'offer_refused');           // the admin already said no for this request
         if (!o || o.status !== 'pending') {
           const n = (await c.query(`SELECT count(*)::int AS n FROM request_offers o JOIN requests q ON q.id = o.request_id
@@ -1145,7 +1173,7 @@ async function api(req, res, url) {
       const { rows } = await pool.query(
         `SELECT ${REQ_COLS}, (SELECT o.status FROM request_offers o WHERE o.request_id = r.id AND o.driver_id = $1) AS my_offer ${REQ_FROM}
          WHERE (r.driver_id = $1 AND (r.status = ANY($2) OR r.updated_at >= ${TODAY_SQL(3)}))
-            OR (r.driver_id IS NULL AND r.status = 'new' AND ($4::uuid IS NULL OR r.station_id IS NULL OR r.station_id = $4))
+            OR (r.driver_id IS NULL AND r.status = 'new' AND ($4::uuid IS NULL OR r.station_id = $4))
          ORDER BY r.seq DESC`, [d.id, OPEN, APP_TZ, d.station_id || null]);
       const st = d.station_id ? (await pool.query('SELECT nm, place FROM stations WHERE id = $1', [d.station_id])).rows[0] : null;
       // his record: every proposal is an initiative (refused ones too); only a withdrawn proposal does not count

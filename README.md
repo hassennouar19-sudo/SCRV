@@ -59,6 +59,7 @@ Drivers keep their PINs. After importing, keep db.json somewhere private, it hol
 | `AUTO_ACTIVATE` | `false` | `false` = each new subscription waits for an admin to click **Valider** before the customer gets the code. `true` = old behaviour (code given at once, card subscriptions activated by the payment) |
 | `PAY_HOLDER`, `PAY_RIP`, `PAY_CCP`, `PAY_RIB` | empty | S.C.R.V account details shown to customers who pay by Baridi Mob / Dahabia (RIP, CCP) or CIB (RIB). Empty = "S.C.R.V will give you the payment details" |
 | `OSRM_URL` | `https://router.project-osrm.org` | routing server used to get the road distance and time to the nearest station (see "Nearest station on the customer's map") |
+| `HIGHWAY_MAX_KM` | 15 | service area: a request whose position is farther than this (km) from the east-west motorway is refused with a friendly message. The motorway is the line through the stations, west to east. `0` = no limit |
 | `ROUTING` | on | `off` = never call the routing server, always show an estimate |
 | `TILE_URL`, `TILE_ATTR` | OpenStreetMap | map tiles of the customer map (`https://…/{z}/{x}/{y}.png`) and the credit line shown on the map |
 | `PORT`, `HOST` | `3000`, `0.0.0.0` | |
@@ -208,6 +209,11 @@ An intervenant no longer grabs a request: the button sends a **proposal** and th
 - Admin, "Demandes" tab: on a *Nouvelle* request, the box **🙋 Intervenants volontaires** lists every volunteer with his record and **✓ Accepter la proposition** / **✖ Refuser la proposition**. Accepting assigns the request to him (status *Assignée*, already accepted) and closes the other proposals. Assigning someone by hand in the "Intervenant" list also settles the proposals (the matching one is "accepted"). A toast announces each new proposal; the filter chip **🙋 Propositions** shows only those requests.
 - **Record / encouragement**: every proposal is an *initiative* and counts in the intervenant's record **whatever the decision** (accepted, refused, or given to someone else). Only a proposal he withdraws himself does not count. The driver sees `🌱/🥉/🥈/🥇 n initiatives · n acceptées · n terminées` under his name (levels at 5, 20 and 50 initiatives); the admin sees the same in the "Intervenants" tab (column *Initiatives*) and next to each volunteer. A refusal never penalises him.
 - Table `request_offers` (one row per request + intervenant, created automatically at start-up). Proposals made before v2.11 are not in the record (the old "claim" assigned the request at once).
+
+### Stations and who sees a request (v2.11)
+
+- A new request is created with the **closest available station** (straight-line distance from the customer's position). The admin sees it already chosen in the *Station* column and can change it. Without a position, or with no available station, the station stays empty and the admin chooses.
+- An intervenant **with a station** only sees (and can only propose himself for) requests of **his station**. An intervenant *without station* still sees every request. Requests created before this version without a station are visible to the admin only until a station is chosen.
 
 ## Installing the apps on a phone (رفيقي and رفيقي Intervenant)
 
