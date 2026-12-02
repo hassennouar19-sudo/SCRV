@@ -27,7 +27,7 @@ const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replac
 const PAY = payments.load();          // online card payment provider (see payments.js)
 // version of this server program; the admin and intervenant pages compare it with their own and warn when the server
 // was not restarted after an update (the pages are read from disk at each visit, the program only when it starts)
-const APP_VERSION = '2.9';
+const APP_VERSION = '2.10';
 const FB_MAX = 10;                    // feedback scale 1..FB_MAX (database accepts up to 10)
 
 /* ---- Business rules (the server is the source of truth for prices) ---- */
@@ -926,6 +926,74 @@ function stepTimes(history, createdAt) {
   return out;
 }
 
+/* ---- Nearest station for the customer (public): road distance and travel time ---- */
+// Road distance and time come from an OSRM routing server (OSRM_URL: the public demo server by default, or your own).
+// If it cannot be reached the answer is an estimate (straight line x 1.35 at 45 km/h) and is flagged "estimated".
+// Only rounded coordinates (about 11 m) leave this server. ROUTING=off skips OSRM and always estimates.
+const OSRM_URL = (process.env.OSRM_URL || 'https://router.project-osrm.org').replace(/\/+$/, '');
+const ROUTING = process.env.ROUTING !== 'off';
+const TILE_DEFAULT = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILES = {
+  url: /^https?:\/\/[^\s"'<>]*\{z\}[^\s"'<>]*\{x\}[^\s"'<>]*\{y\}[^\s"'<>]*$|^https?:\/\/[^\s"'<>]*\{z\}[^\s"'<>]*\{y\}[^\s"'<>]*\{x\}[^\s"'<>]*$/.test(process.env.TILE_URL || '') ? process.env.TILE_URL : TILE_DEFAULT,
+  attr: (process.env.TILE_ATTR || '© OpenStreetMap').slice(0, 80)
+};
+const nearCache = new Map();   // rounded position -> { exp, data }
+setInterval(() => { const n = Date.now(); for (const [k, v] of nearCache) if (v.exp < n) nearCache.delete(k); }, 60000).unref();
+const round1 = x => Math.round(x * 10) / 10;
+function straightKm(a, b) {
+  const r = x => x * Math.PI / 180, dl = r(b.lat - a.lat), dn = r(b.lng - a.lng);
+  const h = Math.sin(dl / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dn / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+async function osrmGet(path) {
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 3500);
+  try {
+    const r = await fetch(OSRM_URL + path, { signal: ac.signal, headers: { 'User-Agent': 'scrv-backend/' + APP_VERSION } });
+    if (!r.ok) throw new Error('osrm ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(to); }
+}
+async function nearbyStations(lat, lng) {
+  const key = lat.toFixed(3) + ',' + lng.toFixed(3), hit = nearCache.get(key);
+  if (hit && hit.exp > Date.now()) return hit.data;
+  const me = { lat: +lat.toFixed(4), lng: +lng.toFixed(4) };
+  const rows = (await pool.query('SELECT id, nm, place, ph, lat, lng FROM stations WHERE available = true')).rows;
+  if (!rows.length) return { stations: [], route: null, routing: 'none' };
+  const cand = rows.map(r => ({ id: r.id, nm: r.nm, place: r.place, ph: r.ph, lat: r.lat, lng: r.lng, sk: straightKm(me, r) }))
+    .sort((a, b) => a.sk - b.sk).slice(0, 3);
+  let routing = 'estimate';
+  if (ROUTING) {
+    try {   // one request gives the road distance and time to the 3 nearest stations
+      const coords = [me, ...cand].map(c => c.lng + ',' + c.lat).join(';');
+      const t = await osrmGet(`/table/v1/driving/${coords}?sources=0&annotations=duration,distance`);
+      if (t.code === 'Ok' && t.durations && t.distances) {
+        cand.forEach((c, i) => {
+          const d = t.durations[0][i + 1], k = t.distances[0][i + 1];
+          if (typeof d === 'number' && typeof k === 'number') { c.min = Math.max(1, Math.round(d / 60)); c.km = round1(k / 1000); c.road = true; }
+        });
+        routing = 'osrm';
+      }
+    } catch (e) { /* routing server unreachable: estimate below */ }
+  }
+  for (const c of cand) if (!c.road) { c.km = round1(c.sk * 1.35); c.min = Math.max(1, Math.round(c.km / 45 * 60)); c.road = false; }
+  cand.sort((a, b) => a.min - b.min || a.km - b.km);
+  let route = null;
+  if (cand[0].road) {   // the line drawn on the map for the nearest station
+    try {
+      const r = await osrmGet(`/route/v1/driving/${me.lng},${me.lat};${cand[0].lng},${cand[0].lat}?overview=simplified&geometries=geojson`);
+      const rt = r.code === 'Ok' && r.routes && r.routes[0];
+      if (rt && rt.geometry && Array.isArray(rt.geometry.coordinates)) {
+        const pts = rt.geometry.coordinates, step = Math.max(1, Math.ceil(pts.length / 150));
+        route = pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map(c => [+c[1].toFixed(5), +c[0].toFixed(5)]);   // [lat, lng]
+        if (typeof rt.distance === 'number' && typeof rt.duration === 'number') { cand[0].km = round1(rt.distance / 1000); cand[0].min = Math.max(1, Math.round(rt.duration / 60)); }
+      }
+    } catch (e) { /* no line, the app draws a dashed straight one */ }
+  }
+  const data = { routing, route, stations: cand.map(c => ({ id: c.id, nm: c.nm, place: c.place, ph: c.ph, lat: c.lat, lng: c.lng, km: c.km, min: c.min, estimated: !c.road })) };
+  nearCache.set(key, { exp: Date.now() + 60000, data });
+  return data;
+}
+
 /* ---- Router ---- */
 async function api(req, res, url) {
   const m = req.method, p = url.pathname, ip = clientIp(req);
@@ -945,7 +1013,11 @@ async function api(req, res, url) {
   if (m === 'POST' && p === '/api/subscribers/lookup') return send(res, 200, await lookupSubscriber(await readBody(req), ip));
   if (m === 'POST' && p === '/api/requests') return send(res, 201, await createRequest(await readBody(req), ip));
   if (m === 'GET' && p === '/api/config') {
-    return send(res, 200, { pay: { online: !!PAY.online, provider: PAY.name }, fbMax: FB_MAX, proofPm: PROOF_PM, bank: BANK });
+    return send(res, 200, { pay: { online: !!PAY.online, provider: PAY.name }, fbMax: FB_MAX, proofPm: PROOF_PM, bank: BANK, tiles: TILES });
+  }
+  if (m === 'GET' && p === '/api/stations/nearby') {   // the customer's map: nearest available stations with distance and time
+    if (count('near:' + ip, 60000) > 20) throw new HttpError(429, 'too_many');
+    return send(res, 200, await nearbyStations(num(url.searchParams.get('lat'), -90, 90, 'lat'), num(url.searchParams.get('lng'), -180, 180, 'lng')));
   }
   if (m === 'POST' && (g = p.match(/^\/api\/requests\/([A-Za-z0-9_-]{10,40})\/proof$/))) return send(res, 201, await addProof('request', g[1], req, ip));
   if (m === 'POST' && p === '/api/subscribers/proof') {

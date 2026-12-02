@@ -25,7 +25,7 @@ With Node 20.6+ you can put these in a `.env` file (see `.env.example`) and run 
 
 1. Stop the running server (Ctrl + C in its window, or stop the service).
 2. Copy the new files over the old ones (keep your `.env`).
-3. Start it again: `node --env-file=.env server.js` (run `npm install` first if `package.json` changed). The first lines show `[scrv] version 2.9`.
+3. Start it again: `node --env-file=.env server.js` (run `npm install` first if `package.json` changed). The first lines show `[scrv] version 2.10`.
    If it says `port 3000 is already used — another server (probably the old version) is still running`, the old one was not stopped:
    find its window and press Ctrl + C (or end the `node` process in the Task Manager), then start again.
 
@@ -58,6 +58,9 @@ Drivers keep their PINs. After importing, keep db.json somewhere private, it hol
 | `TRUST_PROXY` | off | `true` (= 1) or a number of reverse proxies in front of the app (nginx/Caddy) |
 | `AUTO_ACTIVATE` | `false` | `false` = each new subscription waits for an admin to click **Valider** before the customer gets the code. `true` = old behaviour (code given at once, card subscriptions activated by the payment) |
 | `PAY_HOLDER`, `PAY_RIP`, `PAY_CCP`, `PAY_RIB` | empty | S.C.R.V account details shown to customers who pay by Baridi Mob / Dahabia (RIP, CCP) or CIB (RIB). Empty = "S.C.R.V will give you the payment details" |
+| `OSRM_URL` | `https://router.project-osrm.org` | routing server used to get the road distance and time to the nearest station (see "Nearest station on the customer's map") |
+| `ROUTING` | on | `off` = never call the routing server, always show an estimate |
+| `TILE_URL`, `TILE_ATTR` | OpenStreetMap | map tiles of the customer map (`https://…/{z}/{x}/{y}.png`) and the credit line shown on the map |
 | `PORT`, `HOST` | `3000`, `0.0.0.0` | |
 
 Behind nginx, use `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` and `TRUST_PROXY=true`.
@@ -214,6 +217,26 @@ In the Demandes tab, a customer who came more than once shows **👤 Historique 
 - After a refresh, the app stays on the tracking screen. If the customer goes back to the home screen while a request is open, a "Suivre ma demande en cours" button brings them back.
 - One consent box (law 18-07 + terms of use) with a "Lire" button that opens the text.
 
+## Nearest station on the customer's map
+
+When the customer opens "Demander de l'aide", the app asks for the phone's position and shows a real map with:
+- the customer's position (with the GPS accuracy circle),
+- the **nearest available station** (red marker), the route line, and a label with the station name, **distance and travel time**,
+- a card below with the station's name, place, phone number (tap to call), distance and time.
+
+How it works:
+- `GET /api/stations/nearby?lat=&lng=` (public, 20 requests per minute per IP) takes the **available** stations (Stations tab), keeps the 3 closest in straight line, and asks the routing server (OSRM) for the road distance and time. The nearest by travel time is returned, with the route line.
+- If the routing server cannot be reached (down, slow, blocked, `ROUTING=off`), the answer is an **estimate** (straight line × 1.35, at 45 km/h). The app shows "estimation" under the figures so nobody takes it for a measured time.
+- Results are kept 60 seconds per 110 m cell. Only coordinates rounded to about 11 m leave the server.
+- Stations marked unavailable are never shown. The position is never stored by this endpoint.
+- If the customer refuses the location, the screen says so with a "Réessayer" button; the request can still be sent. If no station is available, the screen says that too.
+
+Things to know before going live:
+- The default routing server and map tiles are **free public services for light use** (OSRM demo server, OpenStreetMap tiles). For a real launch use your own: `OSRM_URL` (self-hosted OSRM) and `TILE_URL` (a tile provider such as MapTiler, Stadia, or your own tile server) with its `TILE_ATTR` credit.
+- The map is drawn by the app itself (no map library, no third-party script in the page). Tile images are requested from the tile server by the customer's phone; the server needs internet access only for the routing call.
+- The map and the figures need a phone connection. Offline, the position and the station card are still shown if the last answer is fresh; otherwise the card says it cannot find the station.
+- Phones only give the position over HTTPS (or `localhost`): test with your https domain.
+
 ## Request status rules
 
 - Admin: any change while the job is open (new / assigned / enroute / arrived). A cancelled job can only be reopened as "new". "done" is final.
@@ -238,7 +261,8 @@ Public
 - GET  /api/health             200 if the database answers, 503 if not
 - POST /api/requests/:id/proof           body = the photo / PDF (raw, max 6 MB) → {id, mime, size, status:'new'}
 - POST /api/subscribers/proof?ticket=    same for a subscription
-- GET  /api/config                       {pay, fbMax, proofPm, bank:{holder, ccp, rip, rib}}
+- GET  /api/config                       {pay, fbMax, proofPm, bank:{holder, ccp, rip, rib}, tiles:{url, attr}}
+- GET  /api/stations/nearby?lat=&lng=    {stations:[{id, nm, place, ph, lat, lng, km, min, estimated}] (nearest first, up to 3), route:[[lat,lng],…] | null, routing:'osrm'|'estimate'|'none'}
 
 Driver (Authorization: Bearer <token from login>, valid 12 h)
 - POST  /api/driver/login               {ph, pin}  (rate limited)
