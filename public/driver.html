@@ -81,6 +81,9 @@ textarea.inp{min-height:70px;resize:vertical;margin-top:8px}
 @keyframes pop{50%{transform:scale(1.18)}}
 @media (prefers-reduced-motion:reduce){.cnt{animation:none}}
 .card.ask{border-color:var(--warn);border-width:2px;box-shadow:0 0 0 4px var(--warn2)}
+.offerw{background:var(--amber2);color:var(--amber);font-weight:700;border-radius:10px;padding:8px 10px;margin-top:10px}
+.offerr{font-weight:700;color:var(--mute);margin-top:10px}
+.hint{color:var(--mute);font-size:12px;margin:8px 2px 0}
 .ask .askT{background:var(--warn2);color:var(--warn);font-weight:800;border-radius:10px;padding:8px 10px;margin-top:10px}
 .alerts{display:grid;gap:8px;margin-bottom:10px}
 .outdated{background:var(--warn);color:#fff;border-radius:12px;padding:10px 12px;font-weight:700;margin-bottom:10px;line-height:1.4}
@@ -117,7 +120,7 @@ textarea.inp{min-height:70px;resize:vertical;margin-top:8px}
       <div class="ctl sp"><select class="lng" aria-label="Language"></select><button class="thm" type="button" data-kt="theme">🌙</button>
       <button class="btn sm" id="out" type="button" data-k="quit"></button></div>
     </header>
-    <div class="who"><span>👷 <b id="who"></b></span><span class="stb hide" id="myst"></span><span class="dot" id="net"></span><span id="upd"></span></div>
+    <div class="who"><span>👷 <b id="who"></b></span><span class="stb hide" id="myst"></span><span class="stb hide" id="myrec"></span><span class="dot" id="net"></span><span id="upd"></span></div>
     <div class="banner hide" id="banner" role="status"><span id="bannerT"></span><button type="button" id="bannerX" data-k="ok"></button></div>
     <div class="alerts"><button class="btn hide" id="sndBtn" type="button" data-k="soundOn"></button><button class="btn hide" id="ntfBtn" type="button" data-k="notifOn"></button></div>
     <h2><span data-k="mine"></span><span class="cnt hide" id="mineN" aria-live="polite"></span></h2>
@@ -154,7 +157,7 @@ textarea.inp{min-height:70px;resize:vertical;margin-top:8px}
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const APP_V='2.10';         // must match APP_VERSION in server.js
+const APP_V='2.11';         // must match APP_VERSION in server.js
 const D=window.DRV_TR;   // driver-i18n.js: fr / en / ar / es
 const LANGS={fr:'Français',en:'English',ar:'العربية'},LOC={fr:'fr-DZ',en:'en-GB',ar:'ar-DZ'};
 let lang=(()=>{try{const s=localStorage.getItem('scrv_drv_lang');if(LANGS[s])return s}catch(e){}const n=(navigator.language||'fr').slice(0,2);return LANGS[n]?n:'fr'})();
@@ -166,6 +169,7 @@ const STEPS=['assigned','enroute','arrived','done'];
 const REASONS=['unreach','helped','notfound','outside','other'];
 const RREASONS=['busy','far','equip','other'];      // why he refuses an assigned mission (saved in French)
 const waiting=r=>r.status==='assigned'&&!r.acceptedAt;
+let meStats=null,offersPrev=null,flashT=null;
 const reasonFr=k=>D.fr.reasons[k];
 const reasonText=txt=>{const k=REASONS.find(x=>D.fr.reasons[x]===txt);return k?lab('reasons',k):txt};
 function applyI18n(){
@@ -216,16 +220,19 @@ async function load(){
   let j;
   try{j=await call('GET','/requests')}
   catch(e){if(e.message!=='session'){online=false;netShow()}return}
-  online=true;lastUpd=new Date();meDrv=j.driver;netShow();
+  online=true;lastUpd=new Date();meDrv=j.driver;meStats=j.stats||null;netShow();
   data=j.requests;
   try{render()}catch(e){console.error(e);$('mine').innerHTML=`<div class="card err">${esc(t('renderErr'))}</div>`}
 }
 function netShow(){
   $('net').textContent=t(online?'online':'offline');$('net').classList.toggle('off',!online);
   if(meDrv){$('who').textContent=meDrv.nm;const st=meDrv.station;$('myst').classList.toggle('hide',!st);if(st)$('myst').textContent='🏁 '+st.nm}
+  if(meStats){const n=meStats.initiatives||0,lv=n>=50?3:n>=20?2:n>=5?1:0,b=$('myrec');b.classList.remove('hide');
+    b.textContent=['🌱','🥉','🥈','🥇'][lv]+' '+t('rec',{i:n,a:meStats.accepted||0,d:meStats.done||0});b.title=t('recT')+' · '+lab('lvl',lv)}
   $('upd').textContent=lastUpd?t('updated',{h:lastUpd.toLocaleTimeString(LOC[lang],{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}):'';
 }
 function render(){
+  offerDecisions();
   const OPEN=['assigned','enroute','arrived'];
   const mine=data.filter(r=>r.mine&&OPEN.includes(r.status)),open=data.filter(r=>!r.mine),past=data.filter(r=>r.mine&&!OPEN.includes(r.status));
   // a mission assigned since the last refresh and waiting for his answer → banner + vibration + sound
@@ -240,6 +247,27 @@ function render(){
   $('mine').innerHTML=mine.length?mine.map(r=>card(r,fresh.includes(r))).join(''):`<div class="card mute">${esc(t('noMission'))}</div>`;
   $('openH').classList.toggle('hide',!open.length);$('open').innerHTML=open.map(poolCard).join('');
   $('pastH').classList.toggle('hide',!past.length);$('past').innerHTML=past.map(pastCard).join('');
+}
+/* ---- decisions on his proposals: accepted → mission in "Mes missions"; refused / given to someone else → a kind message ---- */
+function flash(msg){                               // short message in the banner (new-mission alerts keep priority)
+  if(bannerList.length)return;
+  $('bannerT').textContent=msg;$('banner').classList.remove('hide');clearTimeout(flashT);
+  flashT=setTimeout(()=>{if(!bannerList.length)$('banner').classList.add('hide')},8000);
+}
+function pushNote(title,body,tag){
+  if(!('Notification' in window)||Notification.permission!=='granted'||!navigator.serviceWorker)return;
+  navigator.serviceWorker.ready.then(reg=>reg.showNotification(title,{body,icon:'/driver-192.png',badge:'/driver-192.png',tag,renotify:true,vibrate:[300,150,300]})).catch(()=>{});
+}
+function offerDecisions(){
+  if(offersPrev){
+    offersPrev.forEach((ref,id)=>{
+      const x=data.find(y=>y.id===id);
+      if(x&&x.mine){flash(t('offerOk',{ref}));beep();try{navigator.vibrate&&navigator.vibrate([300,150,300])}catch(e){}pushNote(t('notifOkT'),t('notifOkX',{ref,f:lab('fault',x.fault)}),'offer-'+id)}
+      else if(x&&x.offer==='refused')flash(t('offerNo',{ref}));
+      else if(!x)flash(t('offerGone',{ref}));      // given to another intervenant, cancelled or closed
+    });
+  }
+  offersPrev=new Map(data.filter(r=>!r.mine&&r.offer==='pending').map(r=>[r.id,r.ref]));
 }
 function stationLine(st){
   if(!st)return '';
@@ -285,10 +313,15 @@ function askCard(r,isNew,steps){                    // assigned by the dispatche
   </div>`;
 }
 function poolCard(r){
+  // "Take this request" is a proposal: the administrator accepts or refuses it
+  const o=r.offer;
+  const act=o==='pending'?`<div class="offerw">${esc(t('offerWait'))}</div><div class="row"><button class="btn x" data-a="withdraw" data-id="${esc(r.id)}">${esc(t('offerWithdraw'))}</button></div>`
+    :o==='refused'?`<div class="offerr">${esc(t('offerRefused'))}</div>`
+    :`<div class="row"><button class="btn p" data-a="claim" data-id="${esc(r.id)}">${esc(t('claim'))}</button></div><div class="hint">${esc(t('offerHint'))}</div>`;
   return `<div class="card"><div class="top"><b>${esc(r.ref)} · ${esc(lab('fault',r.fault))}</b><span class="mute">${esc(ago(r.createdAt))}</span></div>
     <div class="info"><div class="l"><span class="i">🚘</span><span>${esc(lab('veh',r.vt))}</span></div>${stationLine(r.station)}
     <div class="l"><span class="i">📌</span><span>${r.location?`<a target="_blank" rel="noopener" href="${esc(mapUrl(r.location))}">${esc(t('seePos'))}</a>`:`<span class="mute">${esc(t('posNone'))}</span>`}</span></div></div>
-    <div class="row"><button class="btn p" data-a="claim" data-id="${esc(r.id)}">${esc(t('claim'))}</button></div></div>`;
+    ${act}</div>`;
 }
 function pastCard(r){
   return `<div class="card small"><span><b>${esc(r.ref)}</b> · ${esc(lab('fault',r.fault))}${r.status==='cancelled'&&r.cancelReason?`<br><span class="mute">${esc(t('reason',{r:reasonText(r.cancelReason)}))}</span>`:''}</span>
@@ -375,7 +408,8 @@ document.addEventListener('click',e=>{
   if(b.dataset.a==='refuse'&&r)return openCancel(r,false,'refuse');
   if(b.dataset.a==='status'&&b.dataset.v==='done'&&r)return openDone(r);
   b.disabled=true;
-  if(b.dataset.a==='claim')act(k,{action:'claim'});
+  if(b.dataset.a==='claim')act(k,{action:'claim'}).then(ok=>{if(ok&&r)flash(t('offerSent',{ref:r.ref}))});
+  if(b.dataset.a==='withdraw')act(k,{action:'withdraw'});
   if(b.dataset.a==='accept'){unlockSound();act(k,{action:'accept'}).then(ok=>{const x=(data||[]).find(y=>y.id===k);if(ok&&x&&waiting(x))alert(t('acceptNot'))})}
   if(b.dataset.a==='status')act(k,{status:b.dataset.v});
   if(b.dataset.a==='cash')act(k,{paymentStatus:'paid'});

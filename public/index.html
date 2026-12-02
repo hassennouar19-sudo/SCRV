@@ -292,7 +292,7 @@ const t=k=>(L[lang]&&L[lang][k])||L.fr[k]||k;
 const money=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' '+t('cur');
 function store(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function load(k){try{return localStorage.getItem(k)}catch(e){return null}}
-const APP_V='2.10';         // must match APP_VERSION in server.js
+const APP_V='2.11';         // must match APP_VERSION in server.js
 let srvOld=false;          // the server program is older than these pages (not restarted after an update)
 function seeV(r){if((r.headers.get('Content-Type')||'').includes('json'))srvOld=(r.headers.get('X-SCRV-Version')||'?')!==APP_V}
 const httpCode=(r,j)=>j.error||(r.status===413?'too_large':'server_error');   // 413 without JSON = a proxy (nginx) refusing a big file

@@ -100,6 +100,8 @@ sup.e{color:var(--amber);font-weight:700;cursor:help;margin-inline-start:2px}
 .pnote{background:var(--amber2);color:var(--amber);border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:12px}
 bdi,.ltr{unicode-bidi:isolate}
 .outdated{background:var(--warn);color:#fff;padding:10px 18px;font-weight:700;line-height:1.45}.outdated code{background:rgba(0,0,0,.25);padding:1px 6px;border-radius:6px}
+.offers{margin-top:8px;border:1px dashed var(--amber);border-radius:10px;padding:6px 8px;background:var(--amber2)}.offers .oh{font-size:12px;font-weight:700;color:var(--amber)}.offer{margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}.offers .oh+.offer{border-top:0;padding-top:0}
+tr.has-offer>td:first-child{box-shadow:inset 3px 0 0 var(--amber)}
 .acc{font-size:12px;margin-top:4px}.acc.ok{color:var(--ok)}.acc.wt{color:var(--amber)}.acc.late{color:var(--warn);font-weight:700}
 .pv{display:flex;flex-direction:column;gap:10px}.pv img{max-width:100%;max-height:70vh;object-fit:contain;border-radius:8px;border:1px solid var(--line);background:#fff}
 .pv iframe{width:100%;height:70vh;border:1px solid var(--line);border-radius:8px;background:#fff}
@@ -167,7 +169,7 @@ tr.flash td{transition:background .15s}
         <button class="btn p" id="dadd" data-t="Ajouter"></button>
         <span class="sub" data-th="Les intervenants se connectent sur <b>/driver.html</b>"></span>
       </div>
-      <div class="wrap"><table style="min-width:760px"><thead><tr><th data-t="Intervenant"></th><th data-t="Téléphone"></th><th data-t="Station d’attribution"></th><th data-t="En cours"></th><th data-t="Terminées"></th><th data-t="Statut"></th><th></th></tr></thead><tbody id="db"></tbody></table></div>
+      <div class="wrap"><table style="min-width:760px"><thead><tr><th data-t="Intervenant"></th><th data-t="Téléphone"></th><th data-t="Station d’attribution"></th><th data-t="En cours"></th><th data-t="Terminées"></th><th data-t="Initiatives"></th><th data-t="Statut"></th><th></th></tr></thead><tbody id="db"></tbody></table></div>
     </section>
     <section id="v-sta" class="hide">
       <div class="card" style="margin-bottom:12px" id="staCard"><h2 id="staH"></h2>
@@ -236,7 +238,7 @@ tr.flash td{transition:background .15s}
 const $=id=>document.getElementById(id);
 
 /* ---- language (fr / en / ar) and day / night ---- */
-const APP_V='2.10';         // must match APP_VERSION in server.js
+const APP_V='2.11';         // must match APP_VERSION in server.js
 const LANGS={fr:'Français',en:'English',ar:'العربية'},LOC={fr:'fr-DZ',en:'en-GB',ar:'ar-DZ'};
 let srvV=null;
 function outdatedShow(){const o=$('outdated'),bad=srvV&&srvV!==APP_V;o.classList.toggle('hide',!bad);
@@ -283,9 +285,9 @@ const REQ_ORDER=['new','assigned','enroute','arrived','done','cancelled'];
 const OPEN=['new','assigned','enroute','arrived'];
 // same rule as the server: free moves while open, "Annulée" can only be reopened as "Nouvelle", "Terminée" is final
 const canMove=(f,to)=>f===to||OPEN.includes(f)||(f==='cancelled'&&to==='new');
-const RERR={bad_transition:'Statut impossible depuis l’état actuel.',closed:'Demande clôturée.',validation:'Valeur invalide.',not_found:'Demande introuvable.',station_unavailable:'Cette station est indisponible.',other_station:'Cette demande appartient à une autre station.',global_only:'Réservé aux administrateurs généraux.'};
+const RERR={bad_transition:'Statut impossible depuis l’état actuel.',closed:'Demande clôturée.',validation:'Valeur invalide.',not_found:'Demande introuvable.',station_unavailable:'Cette station est indisponible.',other_station:'Cette demande appartient à une autre station.',global_only:'Réservé aux administrateurs généraux.',offer_closed:'Cette proposition a déjà été traitée.',driver_inactive:'Cet intervenant est inactif.'};
 let proofSeen=new Set();
-let token=sessionStorage.getItem('scrv_admin')||'',me=null,subSeen=null,tab='req',rFilter='',sFilter='',reqs=[],subs=[],drvs=[],stas=[],seen=new Set(),firstLoad=true,timer=null,busy=false;
+let token=sessionStorage.getItem('scrv_admin')||'',me=null,subSeen=null,tab='req',rFilter='',sFilter='',reqs=[],subs=[],drvs=[],stas=[],seen=new Set(),offerSeen=new Set(),firstLoad=true,timer=null,busy=false;
 const isSt=()=>!!(me&&me.station);           // account attached to one station
 
 function esc(v){const d=document.createElement('div');d.textContent=v==null?'':String(v);return d.innerHTML}
@@ -343,6 +345,9 @@ async function refresh(){
     const pn=pr.filter(([p])=>!proofSeen.has(p.id));
     if(!firstLoad&&pn.length)toast(t('Nouvelle preuve de paiement : {r}',{r:pn.map(x=>x[1]).join(', ')}));
     pr.forEach(([p])=>proofSeen.add(p.id));
+    const no=reqs.filter(hasOffer).flatMap(x=>x.offers.filter(o=>!offerSeen.has(o.id)).map(o=>x.ref+' — '+o.driverName));
+    if(!firstLoad&&no.length)toast(t('Nouvelle proposition : {r}',{r:no.join(', ')}));
+    reqs.forEach(x=>(x.offers||[]).forEach(o=>offerSeen.add(o.id)));
     reqs.forEach(x=>seen.add(x.id));firstLoad=false;
     lastLive=new Date();liveShow();
     const ae=document.activeElement;
@@ -379,6 +384,15 @@ function proofCell(pay,proof,kind,key){            // transfer / card payments: 
   if(pay.status==='paid')return `<div class="vby">${b('Voir la preuve')}</div>`;
   if(proof.status==='refused')return `<div class="vby"><span class="tag b">${esc(t('Preuve refusée'))}</span>${b('Voir la preuve')}</div>`;
   return `<div class="vby"><span class="tag w">${esc(t('Preuve à vérifier'))}</span>${b('Vérifier la preuve')}</div>`;
+}
+const hasOffer=r=>r.status==='new'&&!!(r.offers&&r.offers.length);
+const lvlOf=n=>n>=50?'🥇':n>=20?'🥈':n>=5?'🥉':'🌱';
+function offersInfo(r){                           // intervenants who proposed themselves: the admin accepts or refuses
+  if(!hasOffer(r))return '';
+  return `<div class="offers"><div class="oh">${esc(t('🙋 Intervenants volontaires'))}</div>${r.offers.map(o=>{const s=o.stats||{};
+    return `<div class="offer"><div>${lvlOf(s.initiatives||0)} <b>${esc(o.driverName)}</b> <span class="sub">· ${esc(t('Proposition à {h}',{h:hm(o.at)}))}</span></div>
+    <div class="sub">${esc(t('⭐ {i} initiatives · ✓ {a} acceptées · 🏁 {d} terminées',{i:s.initiatives||0,a:s.accepted||0,d:s.done||0}))}</div>
+    <div class="acts" style="margin-top:4px"><button class="btn sm p" data-a="offerOk" data-k="${esc(o.id)}">✓ ${esc(t('Accepter la proposition'))}</button><button class="btn sm" data-a="offerNo" data-k="${esc(o.id)}">✖ ${esc(t('Refuser la proposition'))}</button></div></div>`}).join('')}</div>`;
 }
 function acceptInfo(r){                            // the intervenant must accept an assigned mission
   if(r.status!=='assigned'||!r.driverId)return '';
@@ -504,26 +518,26 @@ $('stb').addEventListener('click',async e=>{
 
 function renderReq(){
   const q=$('rq').value.trim().toLowerCase();
-  const nProof=reqs.filter(toCheck).length;
-  chips($('rchips'),[['',t('Toutes'),reqs.length],...REQ_ORDER.map(s=>[s,tl(L.rst,s),reqs.filter(x=>x.status===s).length]),...(nProof||rFilter==='proof'?[['proof','📎 '+t('Preuves à vérifier'),nProof]]:[])],rFilter,v=>{rFilter=v;renderReq()});
+  const nProof=reqs.filter(toCheck).length,nOffer=reqs.filter(hasOffer).length;
+  chips($('rchips'),[['',t('Toutes'),reqs.length],...REQ_ORDER.map(s=>[s,tl(L.rst,s),reqs.filter(x=>x.status===s).length]),...(nOffer||rFilter==='offer'?[['offer',t('🙋 Propositions'),nOffer]]:[]),...(nProof||rFilter==='proof'?[['proof','📎 '+t('Preuves à vérifier'),nProof]]:[])],rFilter,v=>{rFilter=v;renderReq()});
   const sf=$('rsta'),sv=sf.value;
   sf.innerHTML=`<option value="">${esc(t('Toutes les stations'))}</option><option value="-">${esc(t('Sans station'))}</option>`+stas.map(x=>`<option value="${esc(x.id)}">${esc(x.nm)}</option>`).join('');
   sf.value=!isSt()&&[...sf.options].some(o=>o.value===sv)?sv:'';
-  const rows=reqs.filter(r=>(!rFilter||(rFilter==='proof'?toCheck(r):r.status===rFilter))&&(!sf.value||(sf.value==='-'?!r.station:r.station&&r.station.id===sf.value))
+  const rows=reqs.filter(r=>(!rFilter||(rFilter==='proof'?toCheck(r):rFilter==='offer'?hasOffer(r):r.status===rFilter))&&(!sf.value||(sf.value==='-'?!r.station:r.station&&r.station.id===sf.value))
     &&(!q||[r.ref,r.payer.nm,r.payer.ph,r.payer.pl,r.payer.code].some(v=>(v||'').toLowerCase().includes(q))));
   if(!rows.length){$('rb').innerHTML=`<tr><td colspan="11" class="empty">${esc(t('Aucune demande pour le moment.'))}</td></tr>`;return}
   $('rb').innerHTML=rows.map(r=>{
     const p=r.payer,pay=r.payment,lc=r.location;
     const who=p.type==='subscriber'?`<span class="tag">${esc(t('Abonné'))} ${esc(p.code)}</span>${p.formula?`<br><span class="sub">${esc(tl(L.form,p.formula))}</span>`:''}`:`<span class="tag g">${esc(t('Invité'))}</span>`;
     const payCell=pay?`${esc(tl(L.pm,pay.method))} · ${esc(money(pay.amount))}<br><span class="tag ${pay.status==='paid'?'':pay.status==='failed'?'b':'w'}">${esc(tl(L.pay,pay.status))}</span>${pay.status!=='paid'?` <button class="btn sm" data-a="paidReq" data-k="${esc(r.id)}">${esc(t('Marquer payé'))}</button>`:''}${proofCell(pay,r.proof,'request',r.id)}`:`<span class="sub">${esc(t('Inclus (abonnement)'))}</span>`;
-    return `<tr class="s-${esc(r.status)}">
+    return `<tr class="s-${esc(r.status)}${hasOffer(r)?' has-offer':''}">
       <td><b>${esc(r.ref)}</b></td>
       <td>${esc(fmt(r.createdAt))}</td>
       <td>${esc(tl(L.fault,r.fault))}</td>
       <td>${who}<br><b>${esc(p.nm)}</b><br><a href="tel:${esc(p.ph)}">${esc(p.ph)}</a><br><span class="sub">${esc(p.pl)} · ${esc(tl(L.veh,p.vt))}</span>${histBtns(r)}</td>
       <td>${payCell}</td>
       <td><select class="st" data-a="status" data-k="${esc(r.id)}">${REQ_ORDER.map(s=>`<option value="${s}"${s===r.status?' selected':''}${canMove(r.status,s)?'':' disabled'}>${esc(tl(L.rst,s))}</option>`).join('')}</select>${r.feedback?`<div style="margin-top:5px">${rateTag(r.feedback.rating)}</div>`:''}${cancelInfo(r)}${refusedInfo(r)}</td>
-      <td>${drvSelect(r)}${acceptInfo(r)}</td>
+      <td>${drvSelect(r)}${acceptInfo(r)}${offersInfo(r)}</td>
       <td>${staSelect(r)}</td>
       <td><input class="eta" type="number" min="0" max="600" value="${r.etaMin==null?'':r.etaMin}" data-a="eta" data-k="${esc(r.id)}" aria-label="${esc(t('ETA (min)'))}"></td>
       <td>${lc?`<a target="_blank" rel="noopener" href="${esc(mapUrl(lc.lat,lc.lng))}">${esc(t('Carte'))}</a>${lc.acc?`<br><span class="sub">±${esc(lc.acc)} m</span>`:''}`:`<span class="sub">${esc(t('Non partagée'))}</span>`}</td>
@@ -540,12 +554,20 @@ $('rb').addEventListener('change',e=>{
 $('rsta').onchange=()=>renderReq();
 $('rb').addEventListener('click',e=>{
   const b=e.target.closest('button[data-a]');if(!b)return;
+  if(b.dataset.a==='offerOk')return decideOffer(b.dataset.k,'accepted');
+  if(b.dataset.a==='offerNo')return decideOffer(b.dataset.k,'refused');
   if(b.dataset.a==='goSta'){selTab('sta');render();return}
   if(b.dataset.a==='hist')return showHistory(b.dataset.by,b.dataset.key);
   if(b.dataset.a==='paidReq')patchReq(b.dataset.k,{paymentStatus:'paid'},'Paiement enregistré');
   if(b.dataset.a==='proof')showProofs('request',b.dataset.k);
   if(b.dataset.a==='note'){const r=reqs.find(x=>x.id===b.dataset.k);const v=prompt(t('Note interne (500 caractères max)'),r.note||'');if(v!==null)patchReq(b.dataset.k,{note:v},'Note enregistrée')}
 });
+async function decideOffer(id,status){
+  const r=reqs.find(x=>(x.offers||[]).some(o=>String(o.id)===String(id)));
+  try{const nr=await json('PATCH','/offers/'+encodeURIComponent(id),{status});if(r)Object.assign(r,nr);toast(t(status==='accepted'?'Proposition acceptée — intervenant assigné':'Proposition refusée'))}
+  catch(e){toast(RERR[e.message]?t(RERR[e.message]):fail(e))}
+  render();busy=false;refresh();
+}
 async function patchReq(id,body,msg){
   const ae=document.activeElement;if(ae&&ae.closest&&ae.closest('tbody'))ae.blur();   // a focused select would block the redraw
   const r=reqs.find(x=>x.id===id),old=r&&{...r};
@@ -650,10 +672,11 @@ async function showProofs(kind,key,pick){
 const stOptions=(cur,none)=>`<option value="">${esc(t(none))}</option>`+stas.map(s=>`<option value="${esc(s.id)}"${s.id===cur?' selected':''}>${esc(s.nm)}${s.available?'':' ('+esc(t('indisponible'))+')'}</option>`).join('');
 function renderDrv(){
   const keep=$('dst').value;$('dst').innerHTML=stOptions(keep,'Sans station');
-  if(!drvs.length){$('db').innerHTML=`<tr><td colspan="7" class="empty">${esc(t('Aucun intervenant. Ajoutez le premier avec le formulaire ci-dessus.'))}</td></tr>`;return}
+  if(!drvs.length){$('db').innerHTML=`<tr><td colspan="8" class="empty">${esc(t('Aucun intervenant. Ajoutez le premier avec le formulaire ci-dessus.'))}</td></tr>`;return}
   $('db').innerHTML=drvs.map(d=>`<tr><td><b>${esc(d.nm)}</b></td><td><a href="tel:${esc(d.ph)}">${esc(d.ph)}</a></td>
    <td>${isSt()?`<span class="stb">🏁 ${esc(me.station.nm)}</span>`:`<select class="st" data-a="dst" data-k="${esc(d.id)}" aria-label="${esc(t('Station d’attribution'))}">${stOptions(d.stationId,'Sans station')}</select>`}</td>
    <td>${d.openJobs}</td><td>${d.doneJobs}</td>
+   <td title="${esc(t('Propositions faites par l’intervenant (✓ acceptées · ✖ refusées). Chaque proposition compte, même refusée.'))}">${lvlOf(d.initiatives||0)} <b>${d.initiatives||0}</b> <span class="sub">(✓${d.offersAccepted||0} · ✖${d.offersRefused||0})</span></td>
    <td><span class="tag ${d.active?'':'g'}">${esc(t(d.active?'Actif':'Inactif'))}</span></td>
    <td><div class="acts"><button class="btn sm" data-a="pin" data-k="${esc(d.id)}">${esc(t('Nouveau PIN'))}</button><button class="btn sm" data-a="toggle" data-k="${esc(d.id)}">${esc(t(d.active?'Désactiver':'Réactiver'))}</button></div></td></tr>`).join('');
 }
