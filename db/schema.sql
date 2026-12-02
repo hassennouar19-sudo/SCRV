@@ -200,3 +200,20 @@ CREATE INDEX IF NOT EXISTS payment_proofs_req_idx ON payment_proofs (request_id,
 CREATE INDEX IF NOT EXISTS payment_proofs_sub_idx ON payment_proofs (subscriber_id, created_at);
 -- v2.7: the intervenant accepts (or refuses) an assigned mission
 ALTER TABLE requests ADD COLUMN IF NOT EXISTS accepted_at timestamptz;
+
+-- ===== v2.11: an intervenant PROPOSES himself for a request; an admin accepts or refuses =====
+-- One row per (request, intervenant). The row itself is the intervenant's "initiative": it counts in his record
+-- whatever the admin decides (accepted, refused, or the request went to someone else). Only a withdrawn offer does not count.
+CREATE TABLE IF NOT EXISTS request_offers (
+  id         bigserial PRIMARY KEY,
+  request_id text NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+  driver_id  uuid NOT NULL REFERENCES drivers(id),
+  status     text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'refused', 'withdrawn', 'expired')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  decided_at timestamptz,
+  decided_by text,                                  -- 'admin:<username>' | 'driver:<name>'
+  note       text,
+  UNIQUE (request_id, driver_id)
+);
+CREATE INDEX IF NOT EXISTS request_offers_driver_idx  ON request_offers (driver_id, status);
+CREATE INDEX IF NOT EXISTS request_offers_pending_idx ON request_offers (request_id) WHERE status = 'pending';
