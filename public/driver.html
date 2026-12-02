@@ -154,7 +154,7 @@ textarea.inp{min-height:70px;resize:vertical;margin-top:8px}
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const APP_V='2.9';         // must match APP_VERSION in server.js
+const APP_V='2.10';         // must match APP_VERSION in server.js
 const D=window.DRV_TR;   // driver-i18n.js: fr / en / ar / es
 const LANGS={fr:'Français',en:'English',ar:'العربية'},LOC={fr:'fr-DZ',en:'en-GB',ar:'ar-DZ'};
 let lang=(()=>{try{const s=localStorage.getItem('scrv_drv_lang');if(LANGS[s])return s}catch(e){}const n=(navigator.language||'fr').slice(0,2);return LANGS[n]?n:'fr'})();
