@@ -107,6 +107,36 @@ tr.has-offer>td:first-child{box-shadow:inset 3px 0 0 var(--amber)}
 .pv iframe{width:100%;height:70vh;border:1px solid var(--line);border-radius:8px;background:#fff}
 .plist{display:flex;gap:6px;flex-wrap:wrap}.plist .btn.on{border-color:var(--brand);color:var(--brand)}
 tr.flash td{transition:background .15s}
+/* ---- v2.12: selection + bulk delete, edit dialog, dashboard ---- */
+.ck{width:34px;text-align:center;padding-inline:6px!important}
+.ck input{width:16px;height:16px;cursor:pointer;accent-color:var(--brand);margin:0}
+.btn.d{border-color:var(--warn);color:var(--warn)}.btn.d:hover{background:var(--warn);color:#fff}
+.bulk{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 12px;border:1.5px solid var(--warn);background:var(--warn2);border-radius:10px}
+.bulk b{color:var(--warn)}
+tr.sel>td{background-image:linear-gradient(rgba(63,174,119,.16),rgba(63,174,119,.16))}
+tr.sel>td:first-child{box-shadow:inset 3px 0 0 var(--brand)}
+.frm{display:grid;gap:10px}.frm label{display:grid;gap:4px;font-size:12px;color:var(--mute);font-weight:600}.frm .inp,.frm select{width:100%;min-width:0}
+.dash{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+.dash .s3{grid-column:span 3}.dash .s4{grid-column:span 4}.dash .s5{grid-column:span 5}.dash .s6{grid-column:span 6}.dash .s7{grid-column:span 7}.dash .s8{grid-column:span 8}.dash .s12{grid-column:span 12}
+@media(max-width:1100px){.dash .s3{grid-column:span 6}.dash .s4,.dash .s5,.dash .s6,.dash .s7,.dash .s8{grid-column:span 12}}
+@media(max-width:560px){.dash .s3{grid-column:span 12}}
+.dh{grid-column:span 12;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dh h1{font-size:22px;margin:0;letter-spacing:-.2px}.dh .sub{font-size:13px}
+.kpi{display:flex;gap:14px;align-items:center;padding:16px;border-radius:18px;background:var(--card);border:1px solid var(--line);box-shadow:0 1px 3px rgba(0,0,0,.05);min-width:0}
+.kpi .ic{width:48px;height:48px;border-radius:15px;display:grid;place-items:center;font-size:22px;flex:none}
+.kpi .k{font-size:12px;color:var(--mute);font-weight:600}.kpi .v{font-size:26px;font-weight:800;line-height:1.15;overflow-wrap:anywhere}.kpi .x{font-size:12px;color:var(--mute);margin-top:1px}
+.kpi.al{border-color:var(--warn)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px;box-shadow:0 1px 3px rgba(0,0,0,.05);min-width:0}
+.panel h2{font-size:14px;margin:0 0 12px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.panel h2 .sub{font-weight:500}
+.chart{width:100%;height:auto;display:block;overflow:visible}.chart text{fill:var(--mute);font-size:10px}
+.dn{display:flex;align-items:center;gap:18px;flex-wrap:wrap}.donut{width:150px;height:150px;flex:none;color:var(--ink)}
+.lg{display:grid;gap:7px;flex:1;min-width:130px}.lg div{display:flex;align-items:center;gap:8px;font-size:13px}.lg i{width:10px;height:10px;border-radius:3px;flex:none}.lg b{margin-inline-start:auto}
+.hb{display:grid;grid-template-columns:minmax(80px,32%) 1fr auto;align-items:center;gap:10px;margin:9px 0;font-size:13px}
+.hb .tr{height:9px;border-radius:6px;background:var(--line);overflow:hidden}.hb .tr i{display:block;height:100%;border-radius:6px}
+.rkr{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line)}.rkr:last-child{border:0}
+.rkr .n{width:26px;height:26px;border-radius:50%;background:var(--brand2);color:var(--brand);display:grid;place-items:center;font-weight:800;font-size:12px;flex:none}
+.rkr .m{flex:1;min-width:0}.rkr .m b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -150,15 +180,17 @@ tr.flash td{transition:background .15s}
         <input class="inp" id="rq" type="search" data-tp="Rechercher : référence, nom, téléphone, plaque, code">
         <select class="inp" id="rsta" style="max-width:210px;min-width:160px" data-ta="Filtrer par station"></select>
         <div id="rchips" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+        <div class="bulk hide" id="rBulk"><b id="rBulkN"></b><button class="btn sm d" id="rDel"></button><button class="btn sm" id="rClr" data-t="Tout désélectionner"></button></div>
       </div>
-      <div class="wrap"><table><thead><tr><th data-t="Réf."></th><th data-t="Heure"></th><th data-t="Panne"></th><th data-t="Client"></th><th data-t="Paiement"></th><th data-t="Statut"></th><th data-t="Intervenant"></th><th data-t="Station"></th><th data-t="ETA (min)"></th><th data-t="Position"></th><th></th></tr></thead><tbody id="rb"></tbody></table></div>
+      <div class="wrap"><table><thead><tr><th class="ck"><input type="checkbox" id="rAll" data-ta="Tout sélectionner"></th><th data-t="Réf."></th><th data-t="Heure"></th><th data-t="Panne"></th><th data-t="Client"></th><th data-t="Paiement"></th><th data-t="Statut"></th><th data-t="Intervenant"></th><th data-t="Station"></th><th data-t="ETA (min)"></th><th data-t="Position"></th><th></th></tr></thead><tbody id="rb"></tbody></table></div>
     </section>
     <section id="v-sub" class="hide">
       <div class="bar">
         <input class="inp" id="sq" type="search" data-tp="Rechercher : code, nom, téléphone, plaque">
         <div id="schips" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+        <div class="bulk hide" id="sBulk"><b id="sBulkN"></b><button class="btn sm d" id="sDel"></button><button class="btn sm" id="sClr" data-t="Tout désélectionner"></button></div>
       </div>
-      <div class="wrap"><table><thead><tr><th data-t="Code"></th><th data-t="Abonné"></th><th data-t="Véhicule"></th><th data-t="Pack"></th><th data-t="Paiement"></th><th data-t="Statut"></th><th data-t="Expire le"></th><th></th></tr></thead><tbody id="sb"></tbody></table></div>
+      <div class="wrap"><table><thead><tr><th class="ck"><input type="checkbox" id="sAll" data-ta="Tout sélectionner"></th><th data-t="Code"></th><th data-t="Abonné"></th><th data-t="Véhicule"></th><th data-t="Pack"></th><th data-t="Paiement"></th><th data-t="Statut"></th><th data-t="Expire le"></th><th></th></tr></thead><tbody id="sb"></tbody></table></div>
     </section>
     <section id="v-drv" class="hide">
       <div class="bar">
@@ -216,7 +248,7 @@ tr.flash td{transition:background .15s}
       <div class="bar"><span id="payProv" class="sub"></span><div id="pchips" style="display:flex;gap:6px;flex-wrap:wrap"></div></div>
       <div class="wrap"><table><thead><tr><th data-t="Date"></th><th data-t="Objet"></th><th data-t="Montant"></th><th data-t="Carte@pay"></th><th data-t="Statut"></th><th data-t="N° commande"></th><th data-t="Transaction ID"></th><th data-t="Autorisation"></th><th data-t="Message"></th><th></th></tr></thead><tbody id="pb"></tbody></table></div>
     </section>
-    <section id="v-ov" class="hide"><div class="cards" id="ovc"></div></section>
+    <section id="v-ov" class="hide"><div class="dash" id="ovc"></div></section>
     <section id="v-acc" class="hide">
       <div class="card" style="margin-bottom:12px"><h2 data-t="Nouveau compte administrateur"></h2>
         <div class="sub" style="margin-bottom:8px" data-t="Chaque personne qui gère les demandes a son propre compte : son nom apparaît en haut à droite et dans l’historique des actions. Un compte rattaché à une station ne voit que cette station (demandes, intervenants, avis, aperçu)."></div>
@@ -230,15 +262,17 @@ tr.flash td{transition:background .15s}
 </div>
 
 <dialog id="dlg"><div id="dbody"></div><div style="text-align:end;margin-top:12px"><button class="btn" id="dclose" data-t="Fermer"></button></div></dialog>
+<dialog id="edlg"><div class="frm"><h2 id="edh" style="margin:0;font-size:17px"></h2><div class="frm" id="edb"></div><div class="err" id="ede" role="alert"></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="edx" data-t="Annuler"></button><button class="btn p" id="eds" data-t="Enregistrer"></button></div></div></dialog>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="/admin-i18n.js?v=2.11"></script>
+<script src="/admin-i18n.js?v=2.12"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
 
 /* ---- language (fr / en / ar) and day / night ---- */
-const APP_V='2.11';         // must match APP_VERSION in server.js
+const APP_V='2.12';         // must match APP_VERSION in server.js
 const LANGS={fr:'Français',en:'English',ar:'العربية'},LOC={fr:'fr-DZ',en:'en-GB',ar:'ar-DZ'};
 let srvV=null;
 function outdatedShow(){const o=$('outdated'),bad=srvV&&srvV!==APP_V;o.classList.toggle('hide',!bad);
@@ -287,6 +321,7 @@ const OPEN=['new','assigned','enroute','arrived'];
 const canMove=(f,to)=>f===to||OPEN.includes(f)||(f==='cancelled'&&to==='new');
 const RERR={bad_transition:'Statut impossible depuis l’état actuel.',closed:'Demande clôturée.',validation:'Valeur invalide.',not_found:'Demande introuvable.',station_unavailable:'Cette station est indisponible.',other_station:'Cette demande appartient à une autre station.',global_only:'Réservé aux administrateurs généraux.',offer_closed:'Cette proposition a déjà été traitée.',driver_inactive:'Cet intervenant est inactif.'};
 let proofSeen=new Set();
+const selReq=new Set(),selSub=new Set();let visReq=[],visSub=[];
 let token=sessionStorage.getItem('scrv_admin')||'',me=null,subSeen=null,tab='req',rFilter='',sFilter='',reqs=[],subs=[],drvs=[],stas=[],seen=new Set(),offerSeen=new Set(),firstLoad=true,timer=null,busy=false;
 const isSt=()=>!!(me&&me.station);           // account attached to one station
 
@@ -413,6 +448,22 @@ function drvSelect(r){
   const opts=drvs.filter(d=>d.active||d.id===r.driverId).sort((a,b)=>((b.stationId===st)-(a.stationId===st))||a.nm.localeCompare(b.nm,loc()));
   return `<select class="st" data-a="driver" data-k="${esc(r.id)}"${closed?' disabled':''}><option value="">${esc(t('Non assignée'))}</option>${opts.map(d=>`<option value="${esc(d.id)}"${d.id===r.driverId?' selected':''}>${esc(d.nm)}${!isSt()&&d.stationId?' · '+esc(stName(d.stationId)):''}${d.active?'':' ('+esc(t('inactif'))+')'}</option>`).join('')}</select>`;
 }
+/* ---- generic edit dialog (intervenants, accounts) ---- */
+let edSave=null;
+function openEdit(title,fields,onSave,errs){
+  $('edh').textContent=title;$('ede').textContent='';
+  $('edb').innerHTML=fields.map((f,i)=>`<label>${esc(t(f.label))}${f.html!=null?`<select class="inp" id="ef${i}">${f.html}</select>`:`<input class="inp" id="ef${i}" type="${f.type||'text'}" value="${esc(f.value==null?'':f.value)}" ${f.attrs||''} autocomplete="off"${f.ph?` placeholder="${esc(t(f.ph))}"`:''}>`}</label>`).join('');
+  edSave=async()=>{
+    $('eds').disabled=true;
+    try{await onSave(fields.map((f,i)=>$('ef'+i).value));$('edlg').close();busy=false;refresh()}
+    catch(e){const m=errs&&errs[e.message];$('ede').textContent=m?t(m):fail(e)}
+    finally{$('eds').disabled=false}
+  };
+  $('edlg').showModal();const f0=$('ef0');if(f0)f0.focus();
+}
+$('eds').onclick=()=>edSave&&edSave();$('edx').onclick=()=>$('edlg').close();
+$('edb').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();edSave&&edSave()}});
+
 /* ---- stations ---- */
 function km(a,b){const r=x=>x*Math.PI/180,dl=r(b.lat-a.lat),dn=r(b.lng-a.lng);
   const h=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dn/2)**2;return 12742*Math.asin(Math.min(1,Math.sqrt(h)))}
@@ -484,10 +535,10 @@ function renderSta(){
     <td><span class="tag ${s.available?'':'b'}">${esc(t(s.available?'Disponible':'Indisponible'))}</span></td>
     <td><div class="acts"><button class="btn sm" data-a="avail" data-k="${esc(s.id)}">${esc(t(s.available?'Rendre indisponible':'Rendre disponible'))}</button>
       <button class="btn sm" data-a="edit" data-k="${esc(s.id)}">${esc(t('Modifier'))}</button>
-      ${isSt()?'':`<button class="btn sm" data-a="del" data-k="${esc(s.id)}"${used?` disabled title="${esc(t('Utilisée par des demandes, intervenants ou comptes : rendez-la indisponible'))}"`:''}>${esc(t('Supprimer'))}</button>`}</div></td>
+      ${isSt()?'':`<button class="btn sm d" data-a="del" data-k="${esc(s.id)}"${used?` title="${esc(t('Utilisée par des demandes, intervenants ou comptes : rendez-la indisponible'))}"`:''}>${esc(t('Supprimer'))}</button>`}</div></td>
   </tr>`}).join('');
 }
-const SERR={duplicate_name:'Une station porte déjà ce nom.',in_use:'Cette station est utilisée : rendez-la indisponible plutôt que de la supprimer.',not_found:'Station introuvable.',global_only:'Réservé aux administrateurs généraux.'};
+const SERR={duplicate_name:'Une station porte déjà ce nom.',in_use:'Cette station est utilisée : rendez-la indisponible plutôt que de la supprimer.',not_found:'Station introuvable.',global_only:'Réservé aux administrateurs généraux.',has_accounts:'Des comptes administrateurs sont rattachés à cette station : changez d’abord leur station.'};
 const SFIELD={nm:'Nom : 2 à 80 caractères.',lat:'Position invalide.',lng:'Position invalide.',place:'Lieu : 160 caractères maximum.',ph:'Téléphone invalide.'};
 $('sPos').addEventListener('input',showPos);
 $('sGeo').onclick=()=>{
@@ -511,7 +562,12 @@ $('stb').addEventListener('click',async e=>{
   try{
     if(b.dataset.a==='edit')return staForm(s);
     if(b.dataset.a==='avail'){await json('PATCH','/stations/'+s.id,{available:!s.available});toast(t(s.available?'« {nm} » est maintenant indisponible':'« {nm} » est de nouveau disponible',{nm:s.nm}))}
-    if(b.dataset.a==='del'){if(!confirm(t('Supprimer la station « {nm} » ?',{nm:s.nm})))return;await json('DELETE','/stations/'+s.id);toast(t('Station supprimée'));if(staEdit&&staEdit.id===s.id)staForm(null)}
+    if(b.dataset.a==='del'){if(!confirm(t('Supprimer la station « {nm} » ?',{nm:s.nm})))return;
+      try{await json('DELETE','/stations/'+s.id)}
+      catch(er){if(er.message!=='in_use')throw er;
+        if(!confirm(t('Cette station est utilisée par des demandes ou des intervenants. Les détacher de la station et la supprimer quand même ?')))return;
+        await json('DELETE','/stations/'+s.id+'?force=1')}
+      toast(t('Station supprimée'));if(staEdit&&staEdit.id===s.id)staForm(null)}
   }catch(err){toast(SERR[err.message]?t(SERR[err.message]):fail(err))}
   busy=false;refresh();
 });
@@ -525,12 +581,14 @@ function renderReq(){
   sf.value=!isSt()&&[...sf.options].some(o=>o.value===sv)?sv:'';
   const rows=reqs.filter(r=>(!rFilter||(rFilter==='proof'?toCheck(r):rFilter==='offer'?hasOffer(r):r.status===rFilter))&&(!sf.value||(sf.value==='-'?!r.station:r.station&&r.station.id===sf.value))
     &&(!q||[r.ref,r.payer.nm,r.payer.ph,r.payer.pl,r.payer.code].some(v=>(v||'').toLowerCase().includes(q))));
-  if(!rows.length){$('rb').innerHTML=`<tr><td colspan="11" class="empty">${esc(t('Aucune demande pour le moment.'))}</td></tr>`;return}
+  visReq=rows.map(r=>r.id);
+  if(!rows.length){$('rb').innerHTML=`<tr><td colspan="12" class="empty">${esc(t('Aucune demande pour le moment.'))}</td></tr>`;bulkReq();return}
   $('rb').innerHTML=rows.map(r=>{
     const p=r.payer,pay=r.payment,lc=r.location;
     const who=p.type==='subscriber'?`<span class="tag">${esc(t('Abonné'))} ${esc(p.code)}</span>${p.formula?`<br><span class="sub">${esc(tl(L.form,p.formula))}</span>`:''}`:`<span class="tag g">${esc(t('Invité'))}</span>`;
     const payCell=pay?`${esc(tl(L.pm,pay.method))} · ${esc(money(pay.amount))}<br><span class="tag ${pay.status==='paid'?'':pay.status==='failed'?'b':'w'}">${esc(tl(L.pay,pay.status))}</span>${pay.status!=='paid'?` <button class="btn sm" data-a="paidReq" data-k="${esc(r.id)}">${esc(t('Marquer payé'))}</button>`:''}${proofCell(pay,r.proof,'request',r.id)}`:`<span class="sub">${esc(t('Inclus (abonnement)'))}</span>`;
-    return `<tr class="s-${esc(r.status)}${hasOffer(r)?' has-offer':''}">
+    return `<tr class="s-${esc(r.status)}${hasOffer(r)?' has-offer':''}${selReq.has(r.id)?' sel':''}">
+      <td class="ck"><input type="checkbox" data-a="sel" data-k="${esc(r.id)}"${selReq.has(r.id)?' checked':''} aria-label="${esc(t('Sélectionner'))}"></td>
       <td><b>${esc(r.ref)}</b></td>
       <td>${esc(fmt(r.createdAt))}</td>
       <td>${esc(tl(L.fault,r.fault))}</td>
@@ -543,9 +601,26 @@ function renderReq(){
       <td>${lc?`<a target="_blank" rel="noopener" href="${esc(mapUrl(lc.lat,lc.lng))}">${esc(t('Carte'))}</a>${lc.acc?`<br><span class="sub">±${esc(lc.acc)} m</span>`:''}`:`<span class="sub">${esc(t('Non partagée'))}</span>`}</td>
       <td><button class="btn sm" data-a="note" data-k="${esc(r.id)}">${esc(t(r.note?'Note ✎':'Note@btn'))}</button>${r.note?`<div class="sub" style="max-width:160px">${esc(r.note)}</div>`:''}</td>
     </tr>`}).join('');
+  bulkReq();
 }
+function bulkReq(){
+  [...selReq].forEach(id=>{if(!reqs.some(r=>r.id===id))selReq.delete(id)});
+  const n=selReq.size,a=$('rAll'),k=visReq.filter(id=>selReq.has(id)).length;
+  $('rBulk').classList.toggle('hide',!n);$('rBulkN').textContent=t('{n} sélectionnée(s)',{n});$('rDel').textContent='🗑 '+t('Supprimer la sélection');
+  a.checked=!!visReq.length&&k===visReq.length;a.indeterminate=k>0&&k<visReq.length;
+}
+$('rAll').onchange=e=>{visReq.forEach(id=>e.target.checked?selReq.add(id):selReq.delete(id));renderReq()};
+$('rClr').onclick=()=>{selReq.clear();renderReq()};
+$('rDel').onclick=async()=>{
+  const ids=[...selReq];if(!ids.length)return;
+  if(!confirm(t('Supprimer définitivement {n} demande(s) ? L’historique, les propositions, les preuves et les paiements en ligne liés seront aussi supprimés. Cette action est irréversible.',{n:ids.length})))return;
+  try{const r=await json('DELETE','/requests',{ids});reqs=reqs.filter(x=>!ids.includes(x.id));selReq.clear();toast(t('{n} demande(s) supprimée(s)',{n:r.deleted}))}
+  catch(e){toast(fail(e))}
+  render();busy=false;refresh();
+};
 $('rb').addEventListener('change',e=>{
   const a=e.target.dataset.a,k=e.target.dataset.k;
+  if(a==='sel'){e.target.checked?selReq.add(k):selReq.delete(k);e.target.closest('tr').classList.toggle('sel',e.target.checked);bulkReq();e.target.blur();return}
   if(a==='status')patchReq(k,{status:e.target.value},'Statut mis à jour');
   if(a==='driver')patchReq(k,{driverId:e.target.value||null},e.target.value?'Intervenant assigné':'Assignation retirée');
   if(a==='station')patchReq(k,{stationId:e.target.value||null},e.target.value?'Station choisie':'Station retirée');
@@ -582,10 +657,12 @@ function renderSub(){
   const q=$('sq').value.trim().toLowerCase();
   chips($('schips'),[['',t('Tous'),subs.length],...Object.keys(L.sst).map(s=>[s,tl(L.sst,s),subs.filter(x=>x.effectiveStatus===s).length])],sFilter,v=>{sFilter=v;renderSub()});
   const rows=subs.filter(s=>(!sFilter||s.effectiveStatus===sFilter)&&(!q||[s.code,s.nm,s.ph,s.pl].some(v=>(v||'').toLowerCase().includes(q))));
-  if(!rows.length){$('sb').innerHTML=`<tr><td colspan="8" class="empty">${esc(t('Aucun abonné trouvé.'))}</td></tr>`;return}
+  visSub=rows.map(x=>x.code);
+  if(!rows.length){$('sb').innerHTML=`<tr><td colspan="9" class="empty">${esc(t('Aucun abonné trouvé.'))}</td></tr>`;bulkSub();return}
   $('sb').innerHTML=rows.map(s=>{
     const es=s.effectiveStatus,cls=es==='active'?'':es==='pending'?'w':es==='suspended'||es==='expired'?'b':'g';
-    return `<tr>
+    return `<tr class="${selSub.has(s.code)?'sel':''}">
+      <td class="ck"><input type="checkbox" data-a="sel" data-k="${esc(s.code)}"${selSub.has(s.code)?' checked':''} aria-label="${esc(t('Sélectionner'))}"></td>
       <td><b>${esc(s.code)}</b><br><span class="sub">${esc(fmtDate(s.createdAt))}</span></td>
       <td><b>${esc(s.nm)}</b><br><a href="tel:${esc(s.ph)}">${esc(s.ph)}</a></td>
       <td>${esc(s.pl)}<br><span class="sub">${esc(tl(L.veh,s.vt))}</span></td>
@@ -602,7 +679,27 @@ function renderSub(){
         <button class="btn sm" data-a="extend" data-k="${esc(s.code)}">${esc(t('Prolonger'))}</button>
         <button class="btn sm" data-a="detail" data-k="${esc(s.code)}">${esc(t('Historique'))}</button>
       </div></td></tr>`}).join('');
+  bulkSub();
 }
+function bulkSub(){
+  [...selSub].forEach(c=>{if(!subs.some(x=>x.code===c))selSub.delete(c)});
+  const n=selSub.size,a=$('sAll'),k=visSub.filter(c=>selSub.has(c)).length;
+  $('sBulk').classList.toggle('hide',!n);$('sBulkN').textContent=t('{n} sélectionnée(s)',{n});$('sDel').textContent='🗑 '+t('Supprimer la sélection');
+  a.checked=!!visSub.length&&k===visSub.length;a.indeterminate=k>0&&k<visSub.length;
+}
+$('sAll').onchange=e=>{visSub.forEach(c=>e.target.checked?selSub.add(c):selSub.delete(c));renderSub()};
+$('sClr').onclick=()=>{selSub.clear();renderSub()};
+$('sDel').onclick=async()=>{
+  const codes=[...selSub];if(!codes.length)return;
+  if(!confirm(t('Supprimer définitivement {n} abonné(s) ? Leurs preuves de paiement seront supprimées ; leurs demandes passées restent dans la liste. Cette action est irréversible.',{n:codes.length})))return;
+  try{const r=await json('DELETE','/subscribers',{codes});subs=subs.filter(x=>!codes.includes(x.code));selSub.clear();toast(t('{n} abonné(s) supprimé(s)',{n:r.deleted}))}
+  catch(e){toast(fail(e))}
+  render();busy=false;refresh();
+};
+$('sb').addEventListener('change',e=>{
+  if(e.target.dataset.a!=='sel')return;const k=e.target.dataset.k;
+  e.target.checked?selSub.add(k):selSub.delete(k);e.target.closest('tr').classList.toggle('sel',e.target.checked);bulkSub();e.target.blur();
+});
 const upSub=x=>{const i=subs.findIndex(y=>y.code===x.code);if(i>=0)subs[i]={...subs[i],...x,proof:subs[i].proof};render()};
 $('sb').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-a]');if(!b)return;const k=b.dataset.k;
@@ -678,7 +775,7 @@ function renderDrv(){
    <td>${d.openJobs}</td><td>${d.doneJobs}</td>
    <td title="${esc(t('Propositions faites par l’intervenant (✓ acceptées · ✖ refusées). Chaque proposition compte, même refusée.'))}">${lvlOf(d.initiatives||0)} <b>${d.initiatives||0}</b> <span class="sub">(✓${d.offersAccepted||0} · ✖${d.offersRefused||0})</span></td>
    <td><span class="tag ${d.active?'':'g'}">${esc(t(d.active?'Actif':'Inactif'))}</span></td>
-   <td><div class="acts"><button class="btn sm" data-a="pin" data-k="${esc(d.id)}">${esc(t('Nouveau PIN'))}</button><button class="btn sm" data-a="toggle" data-k="${esc(d.id)}">${esc(t(d.active?'Désactiver':'Réactiver'))}</button></div></td></tr>`).join('');
+   <td><div class="acts"><button class="btn sm" data-a="pin" data-k="${esc(d.id)}">${esc(t('Nouveau PIN'))}</button><button class="btn sm" data-a="toggle" data-k="${esc(d.id)}">${esc(t(d.active?'Désactiver':'Réactiver'))}</button><button class="btn sm" data-a="edit" data-k="${esc(d.id)}">${esc(t('Modifier'))}</button><button class="btn sm d" data-a="del" data-k="${esc(d.id)}">${esc(t('Supprimer'))}</button></div></td></tr>`).join('');
 }
 const DERR={duplicate_phone:'Ce numéro est déjà utilisé par un autre intervenant.',validation:'Vérifiez le nom, le téléphone et le PIN (6 à 8 chiffres).',global_only:'Réservé aux administrateurs généraux.'};
 $('dadd').onclick=async()=>{
@@ -695,25 +792,91 @@ $('db').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-a]');if(!b)return;const d=drvs.find(x=>x.id===b.dataset.k);
   try{
     if(b.dataset.a==='pin'){const v=prompt(t('Nouveau PIN pour {nm} (6 à 8 chiffres)',{nm:d.nm}));if(v===null)return;await json('PATCH','/drivers/'+d.id,{pin:v.trim()});toast(t('PIN modifié'))}
+    if(b.dataset.a==='edit')return editDrv(d);
+    if(b.dataset.a==='del'){if(!confirm(t('Supprimer l’intervenant « {nm} » ? Ses missions en cours repasseront en « Nouvelle » ; ses interventions terminées resteront dans la liste sans son nom. Cette action est irréversible.',{nm:d.nm})))return;await json('DELETE','/drivers/'+d.id);toast(t('Intervenant supprimé'))}
     if(b.dataset.a==='toggle'){if(d.active&&!confirm(t('Désactiver {nm} ? Il sera déconnecté.',{nm:d.nm})))return;await json('PATCH','/drivers/'+d.id,{active:!d.active});toast(t('Intervenant mis à jour'))}
   }catch(err){toast(DERR[err.message]?t(DERR[err.message]):fail(err))}
   busy=false;refresh();
 });
 
+function editDrv(d){
+  const fields=[{label:'Nom',value:d.nm,attrs:'maxlength="80"'},{label:'Téléphone',type:'tel',value:d.ph}];
+  if(!isSt())fields.push({label:'Station d’attribution',html:stOptions(d.stationId,'Sans station')});
+  fields.push({label:'Nouveau PIN',type:'password',value:'',attrs:'inputmode="numeric" maxlength="8"',ph:'Laisser vide pour ne pas le changer'});
+  openEdit(t('Modifier l’intervenant'),fields,async v=>{
+    const body={nm:v[0].trim(),ph:v[1].trim()};let i=2;
+    if(!isSt())body.stationId=v[i++]||null;
+    if(v[i].trim())body.pin=v[i].trim();
+    await json('PATCH','/drivers/'+d.id,body);toast(t('Intervenant enregistré'));
+  },DERR);
+}
+
 /* ---- overview ---- */
+const ST_COL={new:'#e5533d',assigned:'#e3a712',enroute:'#ef7d22',arrived:'#8b6fd8',done:'#2f9e6b',cancelled:'#8d93a0'};
+const PAL=['#3fae77','#4f8ef7','#e3a712','#ef7d22','#8b6fd8','#e5533d','#2bb3c0'];
+function donutSvg(items,center,small){
+  const sum=items.reduce((a,x)=>a+x.v,0);let off=25;
+  const segs=sum?items.filter(x=>x.v>0).map(x=>{const len=x.v/sum*100,o=`<circle cx="21" cy="21" r="15.9155" fill="none" stroke="${x.c}" stroke-width="5" stroke-dasharray="${len.toFixed(3)} ${(100-len).toFixed(3)}" stroke-dashoffset="${off.toFixed(3)}"><title>${esc(x.l)}: ${x.v}</title></circle>`;off-=len;return o}).join(''):'';
+  return `<svg class="donut" viewBox="0 0 42 42" dir="ltr" role="img"><circle cx="21" cy="21" r="15.9155" fill="none" stroke="var(--line)" stroke-width="5"/>${segs}<text x="21" y="22.2" text-anchor="middle" font-size="8" font-weight="800" style="fill:currentColor">${esc(center)}</text><text x="21" y="28" text-anchor="middle" font-size="3.2" style="fill:var(--mute)">${esc(small||'')}</text></svg>`;
+}
+const legendHtml=items=>`<div class="lg">${items.map(x=>`<div><i style="background:${x.c}"></i><span>${esc(x.l)}</span><b>${x.v}</b></div>`).join('')}</div>`;
+function hbars(items,max){   // items [{l,v,c}]
+  if(!items.length)return `<div class="sub">${esc(t('Aucune donnée.'))}</div>`;
+  const m=max||Math.max(1,...items.map(x=>x.v));
+  return items.map(x=>`<div class="hb"><span>${esc(x.l)}</span><div class="tr"><i style="width:${Math.max(2,x.v/m*100)}%;background:${x.c}"></i></div><b>${x.v}</b></div>`).join('');
+}
+function dayLbl(iso){return new Date(iso+'T12:00:00').toLocaleDateString(loc(),{day:'numeric',month:'short'})}
+function barsSvg(days){
+  const W=600,H=210,pl=6,pr=6,pt=22,pb=26,n=days.length,max=Math.max(1,...days.map(d=>d.n)),bw=(W-pl-pr)/n,ch=H-pt-pb;
+  const grid=[0,.5,1].map(f=>`<line x1="${pl}" x2="${W-pr}" y1="${(pt+ch*(1-f)).toFixed(1)}" y2="${(pt+ch*(1-f)).toFixed(1)}" stroke="var(--line)" stroke-dasharray="3 4"/>`).join('');
+  const bars=days.map((d,i)=>{const h=ch*d.n/max,x=pl+i*bw+bw*.16,y=pt+ch-h,last=i===n-1;
+    return `<g><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw*.68).toFixed(1)}" height="${Math.max(h,d.n?3:0).toFixed(1)}" rx="5" fill="${last?'var(--brand)':'var(--brand)'}" opacity="${last?1:.55}"><title>${esc(dayLbl(d.day))}: ${d.n}</title></rect>
+      ${d.n?`<text x="${(x+bw*.34).toFixed(1)}" y="${(y-5).toFixed(1)}" text-anchor="middle" style="font-weight:700;fill:var(--ink)">${d.n}</text>`:''}
+      ${i%2===(n-1)%2?`<text x="${(x+bw*.34).toFixed(1)}" y="${H-8}" text-anchor="middle">${esc(new Date(d.day+'T12:00:00').getDate())}</text>`:''}</g>`}).join('');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" dir="ltr" role="img">${grid}${bars}</svg>`;
+}
+function areaSvg(days){
+  const W=600,H=210,pl=6,pr=6,pt=22,pb=26,n=days.length,max=Math.max(1,...days.map(d=>d.money)),ch=H-pt-pb,step=(W-pl-pr)/(n-1);
+  const pts=days.map((d,i)=>[pl+i*step,pt+ch*(1-d.money/max)]);
+  const line=pts.map((q,i)=>(i?'L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1)).join(' ');
+  const area=line+` L${pts[n-1][0].toFixed(1)} ${pt+ch} L${pts[0][0].toFixed(1)} ${pt+ch} Z`;
+  const grid=[0,.5,1].map(f=>`<line x1="${pl}" x2="${W-pr}" y1="${(pt+ch*(1-f)).toFixed(1)}" y2="${(pt+ch*(1-f)).toFixed(1)}" stroke="var(--line)" stroke-dasharray="3 4"/>`).join('');
+  const dots=days.map((d,i)=>`<circle cx="${pts[i][0].toFixed(1)}" cy="${pts[i][1].toFixed(1)}" r="${i===n-1?4.5:3}" fill="var(--card)" stroke="#4f8ef7" stroke-width="2"><title>${esc(dayLbl(d.day))}: ${esc(money(d.money))}</title></circle>`).join('');
+  const lbl=days.map((d,i)=>i%2===(n-1)%2?`<text x="${pts[i][0].toFixed(1)}" y="${H-8}" text-anchor="middle">${esc(new Date(d.day+'T12:00:00').getDate())}</text>`:'').join('');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" dir="ltr" role="img"><defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f8ef7" stop-opacity=".35"/><stop offset="1" stop-color="#4f8ef7" stop-opacity="0"/></linearGradient></defs>${grid}<path d="${area}" fill="url(#ag)"/><path d="${line}" fill="none" stroke="#4f8ef7" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>${dots}${lbl}<text x="${pl}" y="${pt-8}">${esc(money(max))}</text></svg>`;
+}
+const kpi=(ic,bg,k,v,x,al)=>`<div class="kpi s3${al?' al':''}"><div class="ic" style="background:${bg}">${ic}</div><div style="min-width:0"><div class="k">${esc(k)}</div><div class="v">${v}</div>${x?`<div class="x">${x}</div>`:''}</div></div>`;
 async function renderOv(){
   let s;try{s=await json('GET','/stats')}catch(e){return}
-  const kv=(o,map)=>Object.keys(o).length?Object.entries(o).map(([k,v])=>`<div class="kv"><span>${esc(map?tl(map,k):k)}</span><b>${v}</b></div>`).join(''):`<div class="sub">${esc(t('Aucune donnée.'))}</div>`;
-  const sub=s.subscribers;
+  const sub=s.subscribers,ex=s.extra||{},days=s.daily||[],by=s.requests.byStatus;
+  const open=OPEN.reduce((a,k)=>a+(by[k]||0),0),yest=days.length>1?days[days.length-2].n:0;
+  const stItems=REQ_ORDER.filter(k=>by[k]).map(k=>({l:tl(L.rst,k),v:by[k],c:ST_COL[k]}));
+  const faultItems=Object.entries(s.requests.byFault).sort((a,b)=>b[1]-a[1]).map(([k,v],i)=>({l:tl(L.fault,k),v,c:PAL[i%PAL.length]}));
+  const top=drvs.slice().sort((a,b)=>(b.doneJobs-a.doneJobs)||((b.initiatives||0)-(a.initiatives||0))).filter(d=>d.doneJobs||d.openJobs).slice(0,5);
+  const staTop=stas.slice().sort((a,b)=>(b.open-a.open)||(b.total-a.total)).slice(0,6);
+  const typ=s.requests.bySubscriberType||{};
+  const typItems=[{l:t('Abonné'),v:typ.subscriber||0,c:'#3fae77'},{l:t('Invité'),v:typ.guest||0,c:'#4f8ef7'}];
+  const subItems=sub?['active','pending','suspended','expired'].filter(k=>sub.byStatus[k]).map(k=>({l:tl(L.sst,k),v:sub.byStatus[k],c:{active:'#2f9e6b',pending:'#e3a712',suspended:'#e5533d',expired:'#8d93a0'}[k]})):[];
+  const packItems=sub?Object.entries(sub.byPack).sort((a,b)=>b[1]-a[1]).map(([k,v],i)=>({l:tl(L.pack,k),v,c:PAL[i%PAL.length]})):[];
+  const nowTxt=new Date().toLocaleDateString(loc(),{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   $('ovc').innerHTML=`
-   ${isSt()?`<div class="card"><h2>${esc(t('Station'))}</h2><div class="big">🏁 ${esc(me.station.nm)}</div><div class="sub">${esc(t('Chiffres de votre station uniquement'))}</div></div>`:''}
-   <div class="card"><h2>${esc(t('Demandes aujourd’hui'))}</h2><div class="big">${s.requests.today}</div><div class="sub">${esc(t('{n} au total',{n:s.requests.total}))}</div></div>
-   ${sub?`<div class="card"><h2>${esc(t('Abonnés'))}</h2><div class="big">${sub.total}</div><div class="sub">${esc(t('{n} actifs',{n:sub.byStatus.active||0}))}</div></div>`:''}
-   <div class="card"><h2>${esc(t('Encaissé'))}</h2><div class="big">${esc(money(s.revenue.total))}</div><div class="sub">${sub?esc(t('Abonnements {a} · Interventions {b}',{a:money(s.revenue.subscribersPaid),b:money(s.revenue.requestsPaid)})):esc(t('Interventions'))}</div></div>
-   <div class="card"><h2>${esc(t('Demandes par statut'))}</h2>${REQ_ORDER.filter(k=>s.requests.byStatus[k]).map(k=>`<div class="kv st s-${k}"><span>${esc(tl(L.rst,k))}</span><b>${s.requests.byStatus[k]}</b></div>`).join('')||`<div class="sub">${esc(t('Aucune donnée.'))}</div>`}</div>
-   <div class="card"><h2>${esc(t('Demandes par panne'))}</h2>${kv(s.requests.byFault,L.fault)}</div>
-   ${sub?`<div class="card"><h2>${esc(t('Abonnés par statut'))}</h2>${kv(sub.byStatus,L.sst)}</div>
-   <div class="card"><h2>${esc(t('Abonnés par pack'))}</h2>${kv(sub.byPack,L.pack)}</div>`:''}`;
+   <div class="dh"><div><h1>${esc(t('Tableau de bord'))}</h1><div class="sub">${isSt()?'🏁 '+esc(me.station.nm)+' · ':''}${esc(nowTxt)}</div></div></div>
+   ${kpi('📥','rgba(79,142,247,.16)',t('Demandes aujourd’hui'),s.requests.today,esc(t('hier : {n}',{n:yest}))+' · '+esc(t('{n} au total',{n:s.requests.total})))}
+   ${kpi('🚧','rgba(239,125,34,.16)',t('Missions en cours'),open,esc(tl(L.rst,'new'))+' : '+(by.new||0),(by.new||0)>0)}
+   ${kpi('💰','rgba(47,158,107,.16)',t('Encaissé'),esc(money(s.revenue.total)),sub?esc(t('Abonnements {a} · Interventions {b}',{a:money(s.revenue.subscribersPaid),b:money(s.revenue.requestsPaid)})):esc(t('Interventions')))}
+   ${kpi('⭐','rgba(227,167,18,.18)',t('Note moyenne'),ex.rating!=null?esc(ex.rating)+'<span class="sub" style="font-size:14px"> /'+esc(ex.fbMax||FB_MAX)+'</span>':'–',esc(t('{n} avis',{n:ex.rated||0})))}
+   ${kpi('✅','rgba(47,158,107,.16)',t('Terminées'),by.done||0,esc(tl(L.rst,'cancelled'))+' : '+(by.cancelled||0))}
+   ${kpi('🧑‍🔧','rgba(139,111,216,.16)',t('Intervenants actifs'),ex.drivers||0,esc(t('Stations disponibles'))+' : '+(ex.stations||0))}
+   ${sub?kpi('🎫','rgba(63,174,119,.16)',t('Abonnés actifs'),sub.byStatus.active||0,esc(t('{n} en attente',{n:sub.byStatus.pending||0})),(sub.byStatus.pending||0)>0):''}
+   ${sub?kpi('📎','rgba(229,83,61,.14)',t('Preuves à vérifier'),ex.proofs||0,'',(ex.proofs||0)>0):''}
+   <div class="panel s8"><h2><span>${esc(t('Demandes — 14 derniers jours'))}</span><span class="sub">${esc(dayLbl(days[0]?days[0].day:'2000-01-01'))} → ${esc(dayLbl(days.length?days[days.length-1].day:'2000-01-01'))}</span></h2>${days.length?barsSvg(days):''}</div>
+   <div class="panel s4"><h2>${esc(t('Demandes par statut'))}</h2><div class="dn">${donutSvg(stItems,String(s.requests.total),t('Total'))}${legendHtml(stItems)}</div></div>
+   <div class="panel s7"><h2><span>${esc(t('Encaissé — 14 derniers jours'))}</span><b>${esc(money(days.reduce((a,d)=>a+d.money,0)))}</b></h2>${days.length?areaSvg(days):''}</div>
+   <div class="panel s5"><h2>${esc(t('Demandes par panne'))}</h2>${hbars(faultItems)}</div>
+   <div class="panel s4"><h2>${esc(t('Meilleurs intervenants'))}</h2>${top.length?top.map((d,i)=>`<div class="rkr"><span class="n">${i+1}</span><div class="m"><b>${esc(d.nm)}</b><span class="sub">${esc(d.stationId?stName(d.stationId):'')}</span></div><span class="tag">${d.doneJobs} ✓</span>${d.openJobs?`<span class="tag w">${d.openJobs}</span>`:''}</div>`).join(''):`<div class="sub">${esc(t('Aucune intervention terminée.'))}</div>`}</div>
+   <div class="panel s4"><h2>${esc(t('Charge des stations'))}</h2>${staTop.length?hbars(staTop.map(x=>({l:x.nm,v:x.open,c:x.open?'#ef7d22':'#3fae77'})),Math.max(1,...staTop.map(x=>x.open))).replace(/<b>(\d+)<\/b>/g,(m,n)=>`<b>${esc(t('{n} en cours',{n}))}</b>`):`<div class="sub">${esc(t('Aucune station'))}</div>`}</div>
+   <div class="panel s4"><h2>${esc(sub?t('Abonnés par statut'):t('Demandes par client'))}</h2><div class="dn">${sub?donutSvg(subItems,String(sub.total),t('Abonnés')):donutSvg(typItems,String(typItems[0].v+typItems[1].v),t('Total'))}${legendHtml(sub?subItems:typItems)}</div></div>
+   ${sub?`<div class="panel s12"><h2>${esc(t('Abonnés par pack'))}</h2>${hbars(packItems)}</div>`:''}`;
 }
 
 /* ---- history of one person (phone) or one car (plate) ---- */
@@ -842,16 +1005,17 @@ function smsLink(s){
 }
 
 /* ---- admin accounts (main account only), each with its station of attribution ---- */
+let accRows=[];
 async function renderAcc(){
   const keep=$('aSt').value;$('aSt').innerHTML=stOptions(keep,'Toutes les stations (administrateur général)');
-  let rows;try{rows=await json('GET','/admins')}catch(e){$('ab').innerHTML=`<tr><td colspan="7" class="empty">${esc(e.message==='master_only'?t('Réservé au compte principal.'):fail(e))}</td></tr>`;return}
+  let rows;try{rows=await json('GET','/admins');accRows=rows}catch(e){$('ab').innerHTML=`<tr><td colspan="7" class="empty">${esc(e.message==='master_only'?t('Réservé au compte principal.'):fail(e))}</td></tr>`;return}
   const main=`<tr><td><b>admin</b></td><td>${esc(t('Administrateur principal'))}</td><td>${esc(t('Toutes les stations'))}</td><td>–</td><td>–</td><td><span class="tag">${esc(t('Compte principal'))}</span></td><td class="sub">${esc(t('Mot de passe = ADMIN_TOKEN (fichier .env)'))}</td></tr>`;
   $('ab').innerHTML=main+rows.map(a=>`<tr><td><b>${esc(a.username)}</b></td><td>${esc(a.nm)}</td>
     <td><select class="st" data-a="ast" data-k="${esc(a.id)}" aria-label="${esc(t('Station d’attribution'))}">${stOptions(a.stationId,'Toutes les stations')}</select></td>
     <td>${esc(fmtDate(a.createdAt))}</td><td>${esc(fmt(a.lastLoginAt))}</td>
     <td><span class="tag ${a.active?'':'b'}">${esc(t(a.active?'Actif':'Désactivé'))}</span></td>
     <td><div class="acts"><button class="btn sm" data-a="pw" data-k="${esc(a.id)}">${esc(t('Nouveau mot de passe'))}</button>
-      <button class="btn sm" data-a="${a.active?'off':'on'}" data-k="${esc(a.id)}">${esc(t(a.active?'Désactiver':'Réactiver'))}</button></div></td></tr>`).join('');
+      <button class="btn sm" data-a="${a.active?'off':'on'}" data-k="${esc(a.id)}">${esc(t(a.active?'Désactiver':'Réactiver'))}</button><button class="btn sm" data-a="edit" data-k="${esc(a.id)}">${esc(t('Modifier'))}</button><button class="btn sm d" data-a="del" data-k="${esc(a.id)}">${esc(t('Supprimer'))}</button></div></td></tr>`).join('');
 }
 const AERR={duplicate_username:'Ce nom d’utilisateur existe déjà.',validation:'Vérifiez les champs : nom d’utilisateur (3–30 lettres, chiffres, . _ -), nom, mot de passe de 8 caractères minimum.',master_only:'Réservé au compte principal.'};
 $('aAdd').onclick=async()=>{
@@ -868,6 +1032,11 @@ $('ab').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-a]');if(!b)return;const id=b.dataset.k;
   try{
     if(b.dataset.a==='pw'){const v=prompt(t('Nouveau mot de passe (8 caractères minimum). La personne sera déconnectée.'));if(v===null)return;await json('PATCH','/admins/'+id,{password:v});toast(t('Mot de passe changé'))}
+    else if(b.dataset.a==='edit'){const a=accRows.find(x=>x.id===id);if(!a)return;
+      return openEdit(t('Modifier le compte'),[{label:'Utilisateur',value:a.username,attrs:'maxlength="30"'},{label:'Nom',value:a.nm,attrs:'maxlength="80"'},
+        {label:'Station d’attribution',html:stOptions(a.stationId,'Toutes les stations')},{label:'Nouveau mot de passe',type:'password',value:'',ph:'Laisser vide pour ne pas le changer'}],
+        async v=>{const body={username:v[0].trim(),nm:v[1].trim(),stationId:v[2]||null};if(v[3])body.password=v[3];await json('PATCH','/admins/'+id,body);toast(t('Compte enregistré'));renderAcc()},AERR)}
+    else if(b.dataset.a==='del'){const a=accRows.find(x=>x.id===id);if(!a||!confirm(t('Supprimer le compte « {nm} » ? Cette action est irréversible.',{nm:a.username})))return;await json('DELETE','/admins/'+id);toast(t('Compte supprimé'))}
     else{await json('PATCH','/admins/'+id,{active:b.dataset.a==='on'});toast(t(b.dataset.a==='on'?'Compte réactivé':'Compte désactivé'))}
   }catch(err){toast(AERR[err.message]?t(AERR[err.message]):fail(err))}
   renderAcc();
