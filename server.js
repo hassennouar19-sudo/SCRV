@@ -27,7 +27,7 @@ const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replac
 const PAY = payments.load();          // online card payment provider (see payments.js)
 // version of this server program; the admin and intervenant pages compare it with their own and warn when the server
 // was not restarted after an update (the pages are read from disk at each visit, the program only when it starts)
-const APP_VERSION = '2.11';
+const APP_VERSION = '2.12';
 const FB_MAX = 10;                    // feedback scale 1..FB_MAX (database accepts up to 10)
 
 /* ---- Business rules (the server is the source of truth for prices) ---- */
@@ -393,13 +393,20 @@ async function patchAdmin(id, b) {
   const a = (await pool.query('SELECT * FROM admins WHERE id = $1', [id])).rows[0];
   if (!a) throw new HttpError(404, 'not_found');
   let { nm, salt, pass_hash: hash, active, station_id: station } = a, logout = false;
+  let username = a.username;
+  if ('username' in b) {
+    username = str(b.username, 3, 30, 'username').toLowerCase();
+    if (!/^[a-z0-9._-]{3,30}$/.test(username) || username === 'admin') bad('username');
+  }
   if ('nm' in b) nm = str(b.nm, 2, 80, 'nm');
   if ('stationId' in b) station = await stationRef(b.stationId, 'stationId');
   if ('password' in b) { salt = crypto.randomBytes(16).toString('hex'); hash = await hashPin(newPassword(b.password), salt); logout = true; }
   if ('active' in b) { if (typeof b.active !== 'boolean') bad('active'); if (!b.active && active) logout = true; active = b.active; }
-  const { rows } = await pool.query('UPDATE admins SET nm = $2, salt = $3, pass_hash = $4, active = $5, token_version = token_version + $6, station_id = $7, updated_at = now() WHERE id = $1 RETURNING *',
-    [id, nm, salt, hash, active, logout ? 1 : 0, station]);
-  return pubAdmin(rows[0]);
+  try {
+    const { rows } = await pool.query('UPDATE admins SET nm = $2, salt = $3, pass_hash = $4, active = $5, token_version = token_version + $6, station_id = $7, username = $8, updated_at = now() WHERE id = $1 RETURNING *',
+      [id, nm, salt, hash, active, logout ? 1 : 0, station, username]);
+    return pubAdmin(rows[0]);
+  } catch (e) { if (e.code === '23505') throw new HttpError(409, 'duplicate_username'); throw e; }
 }
 
 /* ---- Public API ---- */
@@ -812,18 +819,77 @@ async function patchStation(id, b) {
   } catch (e) { if (e.code === '23505') throw new HttpError(409, 'duplicate_name'); throw e; }
   return getStation(id);
 }
-async function deleteStation(id) {   // kept if requests, intervenants or accounts use it
+async function deleteStation(id, force) {   // in use: refused, unless force (requests and intervenants are detached; accounts must be moved first)
   return tx(async c => {
     const s = (await c.query('SELECT id FROM stations WHERE id = $1 FOR UPDATE', [id])).rows[0];
     if (!s) throw new HttpError(404, 'not_found');
-    // a station already used by requests stays (history); make it unavailable instead
-    const used = await c.query(`SELECT 1 FROM requests WHERE station_id = $1 UNION ALL SELECT 1 FROM drivers WHERE station_id = $1
-                                UNION ALL SELECT 1 FROM admins WHERE station_id = $1 LIMIT 1`, [id]);
-    if (used.rowCount) throw new HttpError(409, 'in_use');
+    if ((await c.query('SELECT 1 FROM admins WHERE station_id = $1 LIMIT 1', [id])).rowCount) throw new HttpError(409, 'has_accounts');   // a detached account would become a general administrator
+    const used = await c.query('SELECT 1 FROM requests WHERE station_id = $1 UNION ALL SELECT 1 FROM drivers WHERE station_id = $1 LIMIT 1', [id]);
+    if (used.rowCount) {
+      if (!force) throw new HttpError(409, 'in_use');
+      await c.query('UPDATE requests SET station_id = NULL WHERE station_id = $1', [id]);
+      await c.query('UPDATE drivers SET station_id = NULL WHERE station_id = $1', [id]);
+    }
     await c.query('DELETE FROM stations WHERE id = $1', [id]);
     return { ok: true };
   });
 }
+
+/* ---- Deletions (v2.12) ---- */
+function idList(v, field, re) {            // body: { ids: [...] } -> clean, unique list (max 500)
+  if (!Array.isArray(v) || !v.length || v.length > 500) bad(field);
+  const out = [...new Set(v.map(x => String(x)))];
+  if (!out.every(x => re.test(x))) bad(field);
+  return out;
+}
+// Requests: history, offers and payment proofs go with them (ON DELETE CASCADE); online payments of these requests are removed too.
+async function deleteRequests(b, S) {
+  const ids = idList(b.ids, 'ids', /^[A-Za-z0-9_-]{10,40}$/);
+  return tx(async c => {
+    const ok = (await c.query(`SELECT r.id FROM requests r WHERE r.id = ANY($1) AND ${SEES('r', 2)} FOR UPDATE`, [ids, S || null])).rows.map(x => x.id);
+    if (!ok.length) return { ok: true, deleted: 0 };
+    await c.query('DELETE FROM payments WHERE request_id = ANY($1)', [ok]);
+    const r = await c.query('DELETE FROM requests WHERE id = ANY($1)', [ok]);
+    return { ok: true, deleted: r.rowCount };
+  });
+}
+// Subscribers (general administrators only): their requests are kept as guests-history (payer data stays), only the link is cut.
+async function deleteSubscribers(b) {
+  const codes = idList(b.codes, 'codes', /^[A-Za-z0-9-]{3,40}$/).map(x => x.toUpperCase());
+  return tx(async c => {
+    const ids = (await c.query('SELECT id FROM subscribers WHERE code = ANY($1) FOR UPDATE', [codes])).rows.map(x => x.id);
+    if (!ids.length) return { ok: true, deleted: 0 };
+    await c.query('UPDATE requests SET subscriber_id = NULL WHERE subscriber_id = ANY($1)', [ids]);
+    await c.query('DELETE FROM payments WHERE subscriber_id = ANY($1)', [ids]);
+    const r = await c.query('DELETE FROM subscribers WHERE id = ANY($1)', [ids]);   // payment_proofs cascade
+    return { ok: true, deleted: r.rowCount };
+  });
+}
+// Intervenant: open missions go back to "new" for another intervenant; finished ones keep their data without the name.
+async function deleteDriver(id, who) {
+  if (!UUID.test(id)) throw new HttpError(404, 'not_found');
+  const by = 'admin:' + (who ? who.username : 'admin');
+  return tx(async c => {
+    const d = (await c.query('SELECT * FROM drivers WHERE id = $1 FOR UPDATE', [id])).rows[0];
+    if (!d || (who && who.stationId && d.station_id !== who.stationId)) throw new HttpError(404, 'not_found');
+    const open = (await c.query("SELECT id FROM requests WHERE driver_id = $1 AND status IN ('assigned','enroute','arrived') FOR UPDATE", [id])).rows.map(x => x.id);
+    if (open.length) {
+      await c.query("UPDATE requests SET status = 'new', driver_id = NULL, accepted_at = NULL, eta_min = NULL, updated_at = now() WHERE id = ANY($1)", [open]);
+      for (const rid of open) await c.query("INSERT INTO request_history (request_id, status, at, by, note) VALUES ($1, 'new', now(), $2, 'intervenant deleted')", [rid, by]);
+    }
+    await c.query('UPDATE requests SET driver_id = NULL WHERE driver_id = $1', [id]);
+    await c.query('DELETE FROM request_offers WHERE driver_id = $1', [id]);
+    await c.query('DELETE FROM drivers WHERE id = $1', [id]);
+    return { ok: true, reopened: open.length };
+  });
+}
+async function deleteAdmin(id) {
+  if (!UUID.test(id)) throw new HttpError(404, 'not_found');
+  const r = await pool.query('DELETE FROM admins WHERE id = $1', [id]);
+  if (!r.rowCount) throw new HttpError(404, 'not_found');
+  return { ok: true };
+}
+
 
 async function stats(S) {
   const n = sql => pool.query(sql);
@@ -842,7 +908,22 @@ async function stats(S) {
   ]);
   const ss = kv(subStatus.rows), subsPaid = S ? 0 : Number(rev.rows[0].subs);
   const reqsPaid = S ? Number((await sr(`SELECT coalesce(sum(pay_amount), 0) AS n FROM requests WHERE pay_status = 'paid' AND ${W}`)).rows[0].n) : Number(rev.rows[0].reqs);
+  // last 14 days (in APP_TZ): requests created and money collected per day, plus rating, active intervenants, stations, proofs to check
+  const [daily, extra] = await Promise.all([
+    pool.query(`SELECT to_char(d.day, 'YYYY-MM-DD') AS day,
+        (SELECT count(*)::int FROM requests r WHERE ($1::uuid IS NULL OR r.station_id = $1) AND (r.created_at AT TIME ZONE $2)::date = d.day) AS n,
+        (SELECT coalesce(sum(r.pay_amount), 0)::int FROM requests r WHERE r.pay_status = 'paid' AND ($1::uuid IS NULL OR r.station_id = $1) AND (r.created_at AT TIME ZONE $2)::date = d.day) AS money
+      FROM generate_series(((now() AT TIME ZONE $2)::date - 13), (now() AT TIME ZONE $2)::date, interval '1 day') AS d(day) ORDER BY d.day`, [S || null, APP_TZ]),
+    pool.query(`SELECT (SELECT round(avg(fb_rating)::numeric, 1)::float FROM requests WHERE fb_rating IS NOT NULL AND ${W}) AS rating,
+        (SELECT count(*)::int FROM requests WHERE fb_rating IS NOT NULL AND ${W}) AS rated,
+        (SELECT count(*)::int FROM drivers WHERE active AND ($1::uuid IS NULL OR station_id = $1)) AS drivers,
+        (SELECT count(*)::int FROM stations WHERE available AND ($1::uuid IS NULL OR id = $1)) AS stations,
+        (SELECT count(*)::int FROM payment_proofs pp WHERE pp.status = 'new') AS proofs`, [S || null])
+  ]);
+  const ex = extra.rows[0];
   return {
+    daily: daily.rows.map(x => ({ day: x.day, n: x.n, money: x.money })),
+    extra: { rating: ex.rating, rated: ex.rated, drivers: ex.drivers, stations: ex.stations, proofs: S ? null : ex.proofs, fbMax: FB_MAX },
     requests: { total: tot.rows[0].total, today: tot.rows[0].today, byStatus: kv(byStatus.rows), byFault: kv(byFault.rows), bySubscriberType: kv(byType.rows) },
     subscribers: S ? null : { total: Object.values(ss).reduce((a, x) => a + x, 0), byStatus: ss, byPack: kv(subPack.rows) },
     revenue: { subscribersPaid: subsPaid, requestsPaid: reqsPaid, total: subsPaid + reqsPaid, currency: 'DZD' },
@@ -1199,6 +1280,7 @@ async function api(req, res, url) {
       if (m === 'GET' && p === '/api/admin/admins') return send(res, 200, (await pool.query('SELECT * FROM admins ORDER BY created_at')).rows.map(pubAdmin));
       if (m === 'POST' && p === '/api/admin/admins') return send(res, 201, await createAdmin(await readBody(req)));
       if (m === 'PATCH' && (g = p.match(/^\/api\/admin\/admins\/([A-Za-z0-9-]+)$/))) return send(res, 200, await patchAdmin(g[1], await readBody(req)));
+      if (m === 'DELETE' && (g = p.match(/^\/api\/admin\/admins\/([A-Za-z0-9-]+)$/))) return send(res, 200, await deleteAdmin(g[1]));
       throw new HttpError(404, 'not_found');
     }
     if (p === '/api/admin/stations' || p.startsWith('/api/admin/stations/')) {
@@ -1207,7 +1289,7 @@ async function api(req, res, url) {
       const sid = (p.match(/^\/api\/admin\/stations\/([0-9a-fA-F-]{36})$/) || [])[1];
       if (sid && S && sid.toLowerCase() !== S) throw new HttpError(403, 'global_only');      // a station account edits only its own station
       if (sid && UUID.test(sid) && m === 'PATCH') return send(res, 200, await patchStation(sid.toLowerCase(), await readBody(req)));
-      if (sid && UUID.test(sid) && m === 'DELETE') { globalOnly(who); return send(res, 200, await deleteStation(sid.toLowerCase())); }
+      if (sid && UUID.test(sid) && m === 'DELETE') { globalOnly(who); return send(res, 200, await deleteStation(sid.toLowerCase(), url.searchParams.get('force') === '1')); }
       throw new HttpError(404, 'not_found');
     }
     if (m === 'GET' && p === '/api/admin/proofs') return send(res, 200, await listProofs(url.searchParams, who));
@@ -1307,6 +1389,9 @@ async function api(req, res, url) {
       return sendCsv(res, 'subscribers.csv', toCsv(['code', 'created', 'status', 'name', 'phone', 'plate', 'vehicle', 'pack', 'formula', 'amount', 'pay_method', 'pay_status', 'activated', 'expires'],
         rows.map(subObj).map(s => [s.code, s.createdAt, s.effectiveStatus, s.nm, s.ph, s.pl, s.vt, s.pack, s.formula, s.amount, s.payment.method, s.payment.status, s.activatedAt, s.expiresAt])));
     }
+    if (m === 'DELETE' && p === '/api/admin/requests') return send(res, 200, await deleteRequests(await readBody(req), S));
+    if (m === 'DELETE' && p === '/api/admin/subscribers') return send(res, 200, await deleteSubscribers(await readBody(req)));
+    if (m === 'DELETE' && (g = p.match(/^\/api\/admin\/drivers\/([A-Za-z0-9-]+)$/))) return send(res, 200, await deleteDriver(g[1], who));
     if (m === 'PATCH' && (g = p.match(/^\/api\/admin\/offers\/([0-9]{1,15})$/))) return send(res, 200, await decideOffer(g[1], await readBody(req), who));
     if (m === 'PATCH' && (g = p.match(/^\/api\/admin\/requests\/([A-Za-z0-9_-]+)$/))) return send(res, 200, await patchRequest(g[1], await readBody(req), who));
     if (m === 'PATCH' && (g = p.match(/^\/api\/admin\/subscribers\/([A-Za-z0-9-]+)$/))) return send(res, 200, await patchSubscriber(g[1], await readBody(req), who));

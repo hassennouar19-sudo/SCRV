@@ -25,7 +25,7 @@ With Node 20.6+ you can put these in a `.env` file (see `.env.example`) and run 
 
 1. Stop the running server (Ctrl + C in its window, or stop the service).
 2. Copy the new files over the old ones (keep your `.env`).
-3. Start it again: `node --env-file=.env server.js` (run `npm install` first if `package.json` changed). The first lines show `[scrv] version 2.11`.
+3. Start it again: `node --env-file=.env server.js` (run `npm install` first if `package.json` changed). The first lines show `[scrv] version 2.12`.
    If it says `port 3000 is already used — another server (probably the old version) is still running`, the old one was not stopped:
    find its window and press Ctrl + C (or end the `node` process in the Task Manager), then start again.
 
@@ -201,6 +201,12 @@ How it maps to the integration checklist:
 - **✖ Annuler la mission**: the intervenant must choose a reason (client injoignable, déjà dépanné, véhicule introuvable, panne hors services, or "Autre" with text). The admin sees "Annulée par l’intervenant X : motif" under the status and in the history, and can reopen the request as "Nouvelle".
 - **Demandes disponibles**: unassigned requests he can **propose himself for** (**Proposer mon intervention**) — see "Proposals" below. **Aujourd’hui**: his finished and cancelled missions of the day.
 
+## v2.12 — deletions, editing, dashboard
+- **Requests** and **Subscribers**: a checkbox on every row (and a select-all in the header, which selects what the current filter shows), then *Delete selection*.
+- **Intervenants** and **Accounts**: *Modifier* (name, phone / username, station, optional new PIN / password) and *Supprimer*. **Stations**: *Supprimer* is always available; a station that is still used asks a second confirmation and detaches its requests and intervenants (an admin account attached to it must be moved first).
+- **Overview** is now a dashboard: KPI cards, 14-day request and revenue charts, status donut, faults, top intervenants, station workload, subscribers.
+- Deletions are permanent: take a backup first (see *Backups*).
+
 ## Proposals: "Proposer mon intervention" (v2.11)
 
 An intervenant no longer grabs a request: the button sends a **proposal** and the administrator decides.
@@ -286,17 +292,19 @@ Driver (Authorization: Bearer <token from login>, valid 12 h)
 
 Admin (Authorization: Bearer <token from POST /api/admin/login {username, password}>, valid 12 h, or ADMIN_TOKEN)
 - GET   /api/admin/me                    logged-in account (+ station for a station account)
-- GET/POST /api/admin/admins, PATCH /api/admin/admins/:id   (main account only: username, nm, password, active, stationId — null = all stations)
-- GET/POST /api/admin/drivers, PATCH /api/admin/drivers/:id   (nm, ph, pin, active, stationId — station accounts: own station only)
+- GET/POST /api/admin/admins, PATCH/DELETE /api/admin/admins/:id   (main account only: username, nm, password, active, stationId — null = all stations)
+- GET/POST /api/admin/drivers, PATCH/DELETE /api/admin/drivers/:id   (nm, ph, pin, active, stationId — station accounts: own station only; DELETE sends his open missions back to *new*, his finished jobs stay without his name)
 - GET   /api/admin/requests?status=&q=&limit=   (limit 1–1000, default 200); each request has `offers` (pending proposals with the intervenant's record)
+- DELETE /api/admin/requests             {ids:[…]} up to 500 — also deletes their history, offers, proofs and online payments (station accounts: own station only)
+- DELETE /api/admin/subscribers          {codes:[…]} up to 500, general administrators only — deletes their proofs and subscription payments; their past requests stay (link cut)
 - PATCH /api/admin/offers/:id            {status:'accepted'|'refused', note?}  accepted → request assigned to him; 409 closed / offer_closed / driver_inactive / other_station
 - PATCH /api/admin/requests/:id|ref      status, etaMin, paymentStatus, note, driverId (null to unassign), stationId (null to remove; 409 station_unavailable)
 - GET   /api/admin/proofs?requestId=|subscriberCode=   proofs (newest first); GET /api/admin/proofs/:id = the file; PATCH {status:'accepted'|'refused', note}
-- GET/POST /api/admin/stations, PATCH/DELETE /api/admin/stations/:id   (nm, lat, lng, place, ph, available; DELETE → 409 in_use if used)
+- GET/POST /api/admin/stations, PATCH/DELETE /api/admin/stations/:id   (nm, lat, lng, place, ph, available; DELETE → 409 in_use if used, `?force=1` detaches its requests and intervenants; 409 has_accounts while an admin account is attached)
 - GET   /api/admin/subscribers?status=&q=
 - GET   /api/admin/subscribers/:code     detail + request history
 - PATCH /api/admin/subscribers/:code     status (active = Valider), paymentStatus, extendDays, nm, ph, pl, vt
-- GET   /api/admin/stats
+- GET   /api/admin/stats                 totals + `daily` (last 14 days: requests, money) + `extra` (average rating, active intervenants, available stations, proofs to check) for the Overview dashboard
 - GET   /api/admin/export/requests.csv | subscribers.csv
 
 ## Backups
