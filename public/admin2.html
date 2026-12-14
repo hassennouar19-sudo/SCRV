@@ -152,6 +152,29 @@ main:has(#v-req:not(.hide)){max-width:none}
 .ev .st-accepted{border-color:var(--brand);color:var(--brand)}.ev .st-new{border-color:var(--amber);color:var(--amber)}.ev .st-refused{border-color:var(--warn);color:var(--warn)}
 .clip{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .perm-bulk{display:flex;gap:7px;flex-wrap:wrap;margin:9px 0 2px}.company-page{max-width:1180px;margin:0 auto}.company-card{padding:24px!important}.logo-upload-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}.logo-upload{border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}.logo-preview{width:150px;height:110px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px}.co-tab{margin-left:0!important;padding-left:12px!important;padding-right:12px!important}.permgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:7px}.permrow{border:1px solid var(--line);border-radius:8px;padding:7px;font-size:12px}.permrow b{display:block;margin-bottom:5px}.perm-group-actions{display:flex;gap:4px;margin:0 0 5px}.perm-group-actions .btn{padding:2px 6px;font-size:10px;min-height:20px}.permrow label{display:inline-flex;align-items:center;gap:3px;margin:2px 7px 2px 0;color:var(--mute)}.permrow input{accent-color:var(--brand)}
+
+/* Pricing workspace polish + robust RTL number alignment */
+#v-pri .card{overflow:hidden}
+#v-pri h2{font-size:1.22rem;letter-spacing:-.02em}
+#v-pri h3{font-size:1rem;margin:0 0 8px!important}
+#v-pri .sub{line-height:1.75}
+#v-pri #priTbl,#v-pri #packPriTbl{overflow-x:auto;border:1px solid var(--b2);border-radius:14px;background:var(--card)}
+#v-pri table{width:100%;border-collapse:separate!important;border-spacing:0!important;min-width:720px}
+#v-pri th{position:sticky;top:0;background:var(--brand2);color:var(--ink);font-weight:750;padding:12px 9px;text-align:center;white-space:nowrap;border-bottom:1px solid var(--b2)}
+#v-pri td{padding:8px 7px;text-align:center;border-bottom:1px solid var(--b2)}
+#v-pri tbody tr:last-child td{border-bottom:0}
+#v-pri tbody tr:hover{background:color-mix(in srgb,var(--brand2) 45%,transparent)}
+#v-pri td:first-child{text-align:start;font-weight:650;white-space:nowrap}
+#v-pri input[type=number]{width:clamp(76px,8vw,108px)!important;min-height:40px;border:1px solid var(--b2);border-radius:9px;background:var(--bg);color:var(--ink);font-weight:700;font-size:.95rem;text-align:center!important;direction:ltr!important;unicode-bidi:isolate;font-variant-numeric:tabular-nums;padding:8px!important}
+#v-pri input[type=number]:focus{outline:2px solid var(--ok);outline-offset:1px}
+#v-pri .formula-delete{border-radius:9px}
+#v-pri #packPriTbl>div{padding:14px!important;margin:12px 0!important;border-radius:14px!important;background:var(--card);box-shadow:0 5px 18px #0000000a}
+html[dir=rtl] #v-pri th,html[dir=rtl] #v-pri td{direction:rtl}
+html[dir=rtl] #v-pri td:first-child{text-align:right}
+@media(max-width:650px){#v-pri .card{padding:12px}#v-pri table{min-width:680px}#v-pri #packPriTbl>div{padding:10px!important}}
+
+/* Numeric inputs stay LTR and right-aligned in Arabic RTL layouts. */
+input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"], .price-input, .tariff-input { direction:ltr !important; text-align:center; unicode-bidi:isolate; font-variant-numeric:tabular-nums; }
 </style>
 </head>
 <body>
@@ -197,6 +220,8 @@ main:has(#v-req:not(.hide)){max-width:none}
       <div class="bar">
         <input class="inp" id="rq" type="search" data-tp="Rechercher : référence, nom, téléphone, plaque, code">
         <select class="inp" id="rsta" style="max-width:210px;min-width:160px" data-ta="Filtrer par station"></select>
+        <select class="inp" id="rdate" style="max-width:170px;min-width:145px" aria-label="Filtrer par date"><option value="all" data-t="Toutes les dates">Toutes les dates</option><option value="today" data-t="Aujourd’hui">Aujourd’hui</option><option value="7" data-t="7 derniers jours">7 derniers jours</option><option value="15" data-t="15 derniers jours">15 derniers jours</option><option value="30" data-t="30 derniers jours">30 derniers jours</option><option value="365" data-t="Dernière année">Dernière année</option><option value="custom" data-t="Date précise">Date précise</option></select>
+        <input class="inp" id="rdateCustom" type="date" aria-label="Date précise" style="max-width:155px;min-width:140px;display:none">
         <div id="rchips" style="display:flex;gap:6px;flex-wrap:wrap"></div>
         <button class="btn sm" onclick="selTab('pri')" data-t="config" style="background:#1a5276;white-space:nowrap"></button>
         <button class="btn sm" onclick="selTab('bcast')" data-t="Broadcast" style="background:#0e6655;white-space:nowrap"></button>
@@ -275,10 +300,10 @@ main:has(#v-req:not(.hide)){max-width:none}
     </section>
     <section id="v-pri" class="hide">
 
-      <div class="card"><h2>Tarification unifiée par véhicule</h2>
-        <div class="sub" style="margin-bottom:12px">Les prix des non-abonnés et toutes les formules d’abonnement sont regroupés ici. Chaque véhicule possède ses propres tarifs.</div>
-        <div style="border-bottom:1px solid var(--b2);padding-bottom:14px"><h3 style="margin:8px 0">Intervention — non-abonné (prix selon véhicule et panne)</h3><div class="sub" style="margin-bottom:8px">Configurez un prix distinct pour chaque type de panne et chaque véhicule. Le client voit le tarif après avoir choisi la panne et son véhicule.</div><div id="priTbl"></div><div style="margin-top:10px;text-align:end"><button class="btn p" id="priSave">Enregistrer tous les tarifs non-abonnés</button></div></div>
-        <div style="margin-top:16px"><h3>Formules d’abonnement par véhicule</h3><div class="sub" style="margin-bottom:10px">Chaque formule possède ses propres prix journalier, hebdomadaire et mensuel pour chaque véhicule.</div><div id="packPriTbl"></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"><input id="newFormulaName" maxlength="120" placeholder="Nom de la nouvelle formule" style="min-width:240px;padding:8px;border:1px solid var(--b2);border-radius:8px;background:var(--card);color:inherit"><button type="button" class="btn" id="addFormulaBtn">＋ Ajouter une formule</button><button class="btn p" id="packPriSave">Enregistrer tous les tarifs</button></div></div></div>
+      <div class="card"><h2 data-t="Tarification unifiée par véhicule">Tarification unifiée par véhicule</h2>
+        <div class="sub" data-t="Les prix des non-abonnés et toutes les formules d’abonnement sont regroupés ici. Chaque véhicule possède ses propres tarifs." style="margin-bottom:12px">Les prix des non-abonnés et toutes les formules d’abonnement sont regroupés ici. Chaque véhicule possède ses propres tarifs.</div>
+        <div style="border-bottom:1px solid var(--b2);padding-bottom:14px"><h3 data-t="Intervention — non-abonné (prix selon véhicule et panne)" style="margin:8px 0">Intervention — non-abonné (prix selon véhicule et panne)</h3><div class="sub" style="margin-bottom:8px" data-t="Configurez un prix distinct pour chaque type de panne et chaque véhicule. Le client voit le tarif après avoir choisi la panne et son véhicule.">Configurez un prix distinct pour chaque type de panne et chaque véhicule. Le client voit le tarif après avoir choisi la panne et son véhicule.</div><div id="priTbl"></div><div style="margin-top:10px;text-align:end"><button class="btn p" id="priSave">Enregistrer tous les tarifs non-abonnés</button></div></div>
+        <div style="margin-top:16px"><h3 data-t="Formules d’abonnement par véhicule">Formules d’abonnement par véhicule</h3><div class="sub" style="margin-bottom:10px" data-t="Chaque formule possède ses propres prix journalier, hebdomadaire et mensuel pour chaque véhicule.">Chaque formule possède ses propres prix journalier, hebdomadaire et mensuel pour chaque véhicule.</div><div id="packPriTbl"></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"><input id="newFormulaName" maxlength="120" placeholder="Nom de la nouvelle formule" style="min-width:240px;padding:8px;border:1px solid var(--b2);border-radius:8px;background:var(--card);color:inherit"><button type="button" class="btn" id="addFormulaBtn">＋ Ajouter une formule</button><button class="btn p" id="packPriSave">Enregistrer tous les tarifs</button></div></div></div>
     </section>
     <section id="v-bcast" class="hide">
       <div class="card" style="margin-bottom:12px"><h2>Comptes Broadcast — intervenants externes</h2>
@@ -321,13 +346,13 @@ main:has(#v-req:not(.hide)){max-width:none}
   <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="edx" data-t="Annuler"></button><button class="btn p" id="eds" data-t="Enregistrer"></button></div></div></dialog>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="/admin-i18n.js?v=2.14.18"></script>
+<script src="/admin-i18n.js?v=2.14.29"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
 
 /* ---- language (fr / en / ar) and day / night ---- */
-const APP_V='2.14.18';         // must match APP_VERSION in server.js
+const APP_V='2.14.29';         // must match APP_VERSION in server.js
 const LANGS={fr:'Français',en:'English',ar:'العربية'},LOC={fr:'fr-DZ',en:'en-GB',ar:'ar-DZ'};
 let srvV=null;
 function outdatedShow(){const o=$('outdated'),bad=srvV&&srvV!==APP_V;o.classList.toggle('hide',!bad);
@@ -337,12 +362,34 @@ const seeVersion=r=>{if(!(r.headers.get('Content-Type')||'').includes('json'))re
 let lang=(()=>{try{const s=localStorage.getItem('scrv_admin_lang');if(LANGS[s])return s}catch(e){}const n=(navigator.language||'fr').slice(0,2);return LANGS[n]?n:'fr'})();
 // texts are written in French; ADMIN_TR (admin-i18n.js) gives English and Arabic
 function t(k,v){let s=(lang!=='fr'&&window.ADMIN_TR&&ADMIN_TR[lang]&&ADMIN_TR[lang][k])||k.replace(/@\w+$/,'');/* "Note@btn": same French word, other meaning */if(v)s=s.replace(/\{(\w+)\}/g,(m,x)=>v[x]!=null?v[x]:m);return s}
+function translateLoose(root=document){
+  const dict=(window.ADMIN_TR&&ADMIN_TR[lang])||{};
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
+  for(const node of nodes){
+    const raw=node.nodeValue,trim=raw.trim();if(!trim)continue;
+    if(node.__scrvSource===undefined)node.__scrvSource=trim;
+    const source=node.__scrvSource;
+    const translated=lang==='fr'?source:(dict[source]||source);
+    if(translated!==trim)node.nodeValue=raw.replace(trim,translated);
+  }
+  root.querySelectorAll?.('input[placeholder],textarea[placeholder], [title], [aria-label]').forEach(el=>{
+    for(const a of ['placeholder','title','aria-label']){
+      const v=el.getAttribute(a);if(!v)continue;
+      const key='scrvSrc'+a.replace(/(^|-)([a-z])/g,(_,x,c)=>c.toUpperCase());
+      if(!el.dataset[key])el.dataset[key]=v;
+      const source=el.dataset[key],translated=lang==='fr'?source:(dict[source]||source);
+      if(translated!==v)el.setAttribute(a,translated);
+    }
+  });
+}
 function applyI18n(){
   document.querySelectorAll('[data-t]').forEach(el=>el.textContent=t(el.dataset.t));
   document.querySelectorAll('[data-th]').forEach(el=>el.innerHTML=t(el.dataset.th));
   document.querySelectorAll('[data-tp]').forEach(el=>el.placeholder=t(el.dataset.tp));
   document.querySelectorAll('[data-tt]').forEach(el=>el.title=t(el.dataset.tt));
   document.querySelectorAll('[data-ta]').forEach(el=>el.setAttribute('aria-label',t(el.dataset.ta)));
+  translateLoose(document);
 }
 function setLang(l){
   lang=LANGS[l]?l:'fr';try{localStorage.setItem('scrv_admin_lang',lang)}catch(e){}
@@ -355,6 +402,9 @@ const isDark=()=>(document.documentElement.dataset.theme||(matchMedia('(prefers-
 function themeBtns(){document.querySelectorAll('.thm').forEach(b=>b.textContent=isDark()?'☀️':'🌙')}
 function toggleTheme(){const th=isDark()?'light':'dark';document.documentElement.dataset.theme=th;try{localStorage.setItem('scrv_admin_theme',th)}catch(e){}themeBtns()}
 document.querySelectorAll('.lng').forEach(s=>{s.innerHTML=Object.entries(LANGS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');s.onchange=()=>setLang(s.value)});
+// Translate dynamically rendered tables, dialogs, cards and placeholders in every admin section.
+const adminI18nObserver=new MutationObserver(records=>{if(lang==='fr')return;for(const r of records){if(r.type==='childList')r.addedNodes.forEach(n=>{if(n.nodeType===Node.TEXT_NODE){const d=ADMIN_TR?.[lang];const v=n.nodeValue.trim();if(d&&d[v])n.nodeValue=n.nodeValue.replace(v,d[v])}else if(n.nodeType===Node.ELEMENT_NODE)translateLoose(n)});else if(r.type==='characterData')translateLoose(r.target.parentElement||document)}});
+adminI18nObserver.observe(document.body,{subtree:true,childList:true,characterData:true});
 document.querySelectorAll('.thm').forEach(b=>b.onclick=toggleTheme);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',themeBtns);
 
@@ -648,12 +698,18 @@ function evidenceCell(r){            // note, end-of-job evidence and report, on
 }
 function renderReq(){
   const q=$('rq').value.trim().toLowerCase();
-  const nProof=reqs.filter(toCheck).length,nOffer=reqs.filter(hasOffer).length;
-  chips($('rchips'),[['',t('Toutes'),reqs.length],...REQ_ORDER.map(s=>[s,tl(L.rst,s),reqs.filter(x=>x.status===s).length]),...(nOffer||rFilter==='offer'?[['offer',t('🙋 Propositions'),nOffer]]:[]),...(nProof||rFilter==='proof'?[['proof','📎 '+t('Preuves à vérifier'),nProof]]:[])],rFilter,v=>{rFilter=v;renderReq()});
+  const dateMode=$('rdate')?.value||'all',pickedDate=$('rdateCustom')?.value||'';
+  const localDay=d=>{const x=new Date(d);if(!Number.isFinite(x.getTime()))return '';return [x.getFullYear(),String(x.getMonth()+1).padStart(2,'0'),String(x.getDate()).padStart(2,'0')].join('-')};
+  const now=new Date(),today=localDay(now),cutoff=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  if(dateMode==='today')cutoff.setDate(cutoff.getDate());else if(['7','15','30','365'].includes(dateMode))cutoff.setDate(cutoff.getDate()-(Number(dateMode)-1));
+  $('rdateCustom').style.display=dateMode==='custom'?'':'none';
+  const dateReqs=reqs.filter(r=>{if(dateMode==='all')return true;const d=localDay(r.createdAt);if(!d)return false;if(dateMode==='custom')return !!pickedDate&&d===pickedDate;return d>=localDay(cutoff)&&d<=today});
+  const nProof=dateReqs.filter(toCheck).length,nOffer=dateReqs.filter(hasOffer).length;
+  chips($('rchips'),[['',t('Toutes'),dateReqs.length],...REQ_ORDER.map(st=>[st,tl(L.rst,st),dateReqs.filter(x=>x.status===st).length]),...(nOffer||rFilter==='offer'?[['offer',t('🙋 Propositions'),nOffer]]:[]),...(nProof||rFilter==='proof'?[['proof','📎 '+t('Preuves à vérifier'),nProof]]:[])],rFilter,v=>{rFilter=v;renderReq()});
   const sf=$('rsta'),sv=sf.value;
   sf.innerHTML=`<option value="">${esc(t('Toutes les stations'))}</option><option value="-">${esc(t('Sans station'))}</option>`+stas.map(x=>`<option value="${esc(x.id)}">${esc(x.nm)}</option>`).join('');
   sf.value=!isSt()&&[...sf.options].some(o=>o.value===sv)?sv:'';
-  const rows=reqs.filter(r=>(!rFilter||(rFilter==='proof'?toCheck(r):rFilter==='offer'?hasOffer(r):r.status===rFilter))&&(!sf.value||(sf.value==='-'?!r.station:r.station&&r.station.id===sf.value))
+  const rows=dateReqs.filter(r=>(!rFilter||(rFilter==='proof'?toCheck(r):rFilter==='offer'?hasOffer(r):r.status===rFilter))&&(!sf.value||(sf.value==='-'?!r.station:r.station&&r.station.id===sf.value))
     &&(!q||[r.ref,r.payer.nm,r.payer.ph,r.payer.pl,r.payer.code].some(v=>(v||'').toLowerCase().includes(q))));
   visReq=rows.map(r=>r.id);
   if(!rows.length){$('rb').innerHTML=`<tr><td colspan="13" class="empty">${esc(t('Aucune demande pour le moment.'))}</td></tr>`;bulkReq();return}
@@ -702,6 +758,7 @@ $('rb').addEventListener('change',e=>{
   if(a==='eta'){const v=e.target.value.trim();patchReq(k,{etaMin:v===''?null:parseInt(v,10)},'ETA enregistrée')}
 });
 $('rsta').onchange=()=>renderReq();
+$('rdate').onchange=()=>renderReq();$('rdateCustom').onchange=()=>renderReq();
 $('rb').addEventListener('click',e=>{
   const b=e.target.closest('button[data-a]');if(!b)return;
   if(b.dataset.a==='completionProof')return openCompletionProof(b.dataset.k);
@@ -1325,8 +1382,8 @@ const PRI_FAULTS=[['flat','Crevaison'],['batt','Batterie'],['fuel','Carburant'],
 async function renderPri(){
   try{priData=await json('GET','/non-subscriber-fault-pricing')}catch(e){$('priTbl').innerHTML='<div class="err">'+esc(e.message)+'</div>';return}
   if(priTyping('priTbl'))return;
-  let h='<table style="min-width:780px;border-collapse:collapse"><thead><tr><th>Panne</th>'+PRI_VTS.map(v=>'<th>'+PRI_LABELS[v]+'</th>').join('')+'</tr></thead><tbody>';
-  for(const [fault,label] of PRI_FAULTS){h+='<tr><td style="padding:8px;font-weight:600">'+label+'</td>';for(const vt of PRI_VTS){const r=priData.find(x=>x.vt===vt&&x.fault===fault);h+='<td style="text-align:center;padding:5px"><input type="number" min="0" step="50" value="'+(r?Number(r.amount):0)+'" data-vt="'+vt+'" data-fault="'+fault+'" class="pri-inp" style="width:100px;text-align:center;padding:7px"></td>'}h+='</tr>'}
+  let h='<table style="min-width:780px;border-collapse:collapse"><thead><tr><th>Panne</th>'+PRI_VTS.map(v=>'<th>'+t(PRI_LABELS[v])+'</th>').join('')+'</tr></thead><tbody>';
+  for(const [fault,label] of PRI_FAULTS){h+='<tr><td style="padding:8px;font-weight:600">'+label+'</td>';for(const vt of PRI_VTS){const r=priData.find(x=>x.vt===vt&&x.fault===fault);h+='<td style="text-align:center;padding:5px"><input type="number" min="0" step="50" value="'+(r?Number(r.amount):0)+'" data-vt="'+vt+'" data-fault="'+fault+'" class="pri-inp" dir="ltr" style="width:100px;text-align:center;padding:7px"></td>'}h+='</tr>'}
   h+='</tbody></table>';$('priTbl').innerHTML=h;
 }
 $('priSave').onclick=async()=>{const items=[...document.querySelectorAll('.pri-inp')].map(i=>({vt:i.dataset.vt,fault:i.dataset.fault,amount:Number(i.value)}));try{priData=await json('PUT','/non-subscriber-fault-pricing',items);delete $('priTbl').dataset.dirty;toast('Tarifs par véhicule et panne enregistrés ✓');renderPri()}catch(e){toast('Erreur : '+t(e.message))}};
@@ -1341,10 +1398,10 @@ async function renderPackPri(){
   try{[packPriData,packFormulaData]=await Promise.all([json('GET','/subscription-packs'),json('GET','/subscription-formulas')]);}catch(e){$('packPriTbl').innerHTML='<div class="err">'+esc(e.message)+'</div>';return}
   if(priTyping('packPriTbl'))return;
   let h='';
-  for(const f of packFormulaData){h+='<div style="margin:16px 0 6px;padding:10px;border:1px solid var(--b2);border-radius:10px"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>'+esc(f.name)+'</strong><button type="button" class="btn danger formula-delete" data-id="'+f.id+'">🗑 Supprimer la formule</button></div><table style="min-width:620px;border-collapse:collapse"><thead><tr><th>Véhicule</th>'+PACK_DAYS.map(d=>'<th>'+PACK_DAY_LABELS[d]+'</th>').join('')+'</tr></thead><tbody>';
-    for(const vt of Object.keys(packVehicleNames)){h+='<tr><td style="padding:6px">'+packVehicleNames[vt]+'</td>';for(const d of PACK_DAYS){const r=packPriData.find(x=>Number(x.formula)===Number(f.id)&&x.vt===vt&&Number(x.days)===d);h+='<td><input type="number" min="0" step="50" data-formula="'+f.id+'" data-vt="'+vt+'" data-days="'+d+'" value="'+(r?Number(r.amount):0)+'" class="pack-pri-inp" style="width:100px;text-align:center;padding:6px"></td>'}h+='</tr>'}h+='</tbody></table></div>';
+  for(const f of packFormulaData){h+='<div style="margin:16px 0 6px;padding:10px;border:1px solid var(--b2);border-radius:10px"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>'+esc(f.name)+'</strong><button type="button" class="btn danger formula-delete" data-id="'+f.id+'">🗑 Supprimer la formule</button></div><table style="min-width:620px;border-collapse:collapse"><thead><tr><th>Véhicule</th>'+PACK_DAYS.map(d=>'<th>'+t(PACK_DAY_LABELS[d])+'</th>').join('')+'</tr></thead><tbody>';
+    for(const vt of Object.keys(packVehicleNames)){h+='<tr><td style="padding:6px">'+packVehicleNames[vt].replace(/^(🚗|🚙|🚐|🚚|🚌)\s*/,'$1 ')+(lang==='ar'?t(packVehicleNames[vt].replace(/^(🚗|🚙|🚐|🚚|🚌)\s*/,'')):'')+'</td>';for(const d of PACK_DAYS){const r=packPriData.find(x=>Number(x.formula)===Number(f.id)&&x.vt===vt&&Number(x.days)===d);h+='<td><input type="number" min="0" step="50" data-formula="'+f.id+'" data-vt="'+vt+'" data-days="'+d+'" value="'+(r?Number(r.amount):0)+'" class="pack-pri-inp" dir="ltr" style="width:100px;text-align:center;padding:6px"></td>'}h+='</tr>'}h+='</tbody></table></div>';
   }
-  if(!packFormulaData.length)h='<p class="sub">Aucune formule. Ajoutez-en une ci-dessous.</p>';
+  if(!packFormulaData.length)h='<p class="sub">'+t('Aucune formule. Ajoutez-en une ci-dessous.')+'</p>';
   $('packPriTbl').innerHTML=h;
   $('packPriTbl').querySelectorAll('.formula-delete').forEach(btn=>btn.onclick=async()=>{const f=packFormulaData.find(x=>Number(x.id)===Number(btn.dataset.id));if(!f||!confirm('Supprimer la formule « '+f.name+' » ? Elle ne sera plus proposée aux nouveaux abonnés.'))return;try{await json('DELETE','/subscription-formulas/'+f.id);delete $('packPriTbl').dataset.dirty;toast('Formule supprimée');renderPackPri()}catch(e){toast('Erreur : '+t(e.message))}});
 }

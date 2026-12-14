@@ -1,7 +1,8 @@
-// رفيقي / S.C.R.V service worker: lets the customer and intervenant apps be installed and open without network.
+// رفيقي / S.C.R.V service worker: lets the customer, intervenant and join apps be installed and open without network.
 // Network first (always the latest version when online); /api/ and the admin panel are never cached.
-const CACHE = 'rafiki-v24';
-const SHELL = ['/', '/driver.html', '/driver-i18n.js', '/logo.png', '/icon-192.png', '/driver-192.png', '/manifest.webmanifest', '/driver.webmanifest'];
+const CACHE = 'rafiki-v32';
+const SHELL = ['/', '/driver.html', '/driver-i18n.js', '/logo.png', '/banner.jpg', '/icon-192.png', '/driver-192.png', '/manifest.webmanifest', '/driver.webmanifest',
+  '/join.html', '/join-192.png', '/join.webmanifest'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -20,7 +21,7 @@ self.addEventListener('fetch', e => {
     }).catch(async () => {
       const hit = await caches.match(req, { ignoreSearch: req.mode === 'navigate' });
       if (hit) return hit;
-      if (req.mode === 'navigate') return caches.match(url.pathname.startsWith('/driver') ? '/driver.html' : '/');
+      if (req.mode === 'navigate') return caches.match(url.pathname.startsWith('/driver') ? '/driver.html' : url.pathname.startsWith('/join') ? '/join.html' : '/');
       return Response.error();
     })
   );

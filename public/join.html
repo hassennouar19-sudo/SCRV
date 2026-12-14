@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1f6b45">
+<link rel="manifest" href="/join.webmanifest">
+<link rel="icon" href="/join-192.png">
+<link rel="apple-touch-icon" href="/join-apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="رفيقي Join">
+<title>S.C.R.V – Rejoindre l’équipe</title>
+<script>/* theme before first paint (no flash) */try{const th=localStorage.getItem('scrv-theme');if(th==='dark'||th==='light')document.documentElement.dataset.theme=th}catch(e){}</script>
+<style>
+:root{--bg:#f4f3f8;--card:#fff;--ink:#17141f;--mute:#6b6678;--brand:#1f6b45;--brand2:#e3f1ea;--ok:#1f8a5b;--warn:#b3321d;--warn2:#fbe6e1;--amber:#9a6200;--amber2:#fdf0d5;--line:#e3e0ec;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101512;--card:#18201b;--ink:#eef5f0;--mute:#98a89f;--brand:#3fae77;--brand2:#1e3228;--ok:#4cc38a;--warn:#f08a74;--warn2:#3a1f19;--amber:#f0b84a;--amber2:#3a2e12;--line:#2d3b33;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101512;--card:#18201b;--ink:#eef5f0;--mute:#98a89f;--brand:#3fae77;--brand2:#1e3228;--ok:#4cc38a;--warn:#f08a74;--warn2:#3a1f19;--amber:#f0b84a;--amber2:#3a2e12;--line:#2d3b33;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:430px;margin:0 auto;padding:12px 18px 40px}
+.hd{display:flex;flex-direction:column;align-items:center;gap:10px;padding-bottom:8px}
+.ctl{align-self:stretch;display:flex;gap:6px;align-items:center;justify-content:flex-end}
+.ctl select,.ctl button{height:36px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font-size:13px;padding:0 8px;cursor:pointer}
+.ctl button{width:36px;font-size:16px;padding:0}
+.brand{display:flex;align-items:center;justify-content:center;gap:12px}
+.brand img{width:64px;height:64px;object-fit:contain;flex:none}
+.brand>div{text-align:center;min-width:0}
+.brand .mute{white-space:nowrap;margin-top:2px;font-size:13px}
+.mute{color:var(--mute)}
+h1.rk{font-size:28px;font-weight:800;color:var(--brand);margin:0;line-height:1.1;font-family:"Segoe UI","Noto Naskh Arabic",Tahoma,system-ui,sans-serif}
+.banner{width:100%;border-radius:16px;display:block;margin-bottom:14px}
+.flag{display:flex;align-items:center;justify-content:center;gap:10px;color:#fff;background:linear-gradient(90deg,#1f6b45,#2f9a66);margin:-4px 0 16px;padding:10px 26px 10px 16px;border-radius:12px 0 0 12px;clip-path:polygon(0 0,100% 0,calc(100% - 16px) 50%,100% 100%,0 100%)}
+.flag .fl{font-size:24px;line-height:1}.flag b{display:block;font-size:17px;letter-spacing:.4px}.flag small{display:block;font-size:12px;opacity:.92;font-weight:600}
+[dir=rtl] .flag{border-radius:0 12px 12px 0;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,16px 50%);padding:10px 16px 10px 26px}
+select,input,textarea{font:inherit;color:inherit}
+.lng{padding:6px 10px;border:1.5px solid var(--line);border-radius:9px;background:var(--card)}
+h1{font-size:1.35rem;margin:6px 0 4px}
+.sub{color:var(--mute);font-size:.92rem;margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.card h2{font-size:1.02rem;margin:0 0 10px}
+label.f{display:block;margin:10px 0 0;font-weight:600;font-size:.92rem}
+label.f small{font-weight:400;color:var(--mute)}
+.inp{width:100%;margin-top:5px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);min-height:44px}
+textarea.inp{min-height:84px;resize:vertical}
+.inp:focus{outline:2px solid var(--brand);outline-offset:1px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:5px}
+.seg label{border:1.5px solid var(--line);border-radius:10px;padding:12px 8px;cursor:pointer;display:flex;gap:8px;align-items:flex-start;font-weight:600}
+.seg label small{display:block;font-weight:400;color:var(--mute)}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{position:relative;flex-direction:column;align-items:center;text-align:center;gap:4px}
+.seg .ic{font-size:30px;line-height:1;height:34px;display:flex;align-items:center;justify-content:center}
+.seg .ic img{width:34px;height:34px;object-fit:contain;border-radius:6px}
+.seg .tx{display:block}
+.seg label:has(input:focus-visible){outline:2px solid var(--brand);outline-offset:2px}
+.seg input:checked~.tx{color:var(--brand)}
+.fl{display:block;margin:12px 0 0;font-weight:600;font-size:.92rem}
+.recap{display:flex;gap:8px;align-items:center;background:var(--brand2);color:var(--brand);border-radius:10px;padding:8px 12px;font-weight:600;font-size:.9rem;margin:0 0 14px}
+.recap .ic{font-size:20px;line-height:1}.recap .ic img{width:22px;height:22px;object-fit:contain;vertical-align:middle;border-radius:4px}
+.home h1{margin-top:0}
+.seg label:has(input:checked){border-color:var(--brand);background:var(--brand2)}
+.chk{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.chk label{display:inline-flex;gap:6px;align-items:center;border:1.5px solid var(--line);border-radius:20px;padding:6px 12px;cursor:pointer;font-size:.92rem}
+.chk label:has(input:checked){border-color:var(--brand);background:var(--brand2)}
+.doc{border:1.5px dashed var(--line);border-radius:10px;padding:10px;margin-top:8px}
+.doc b{display:block;font-size:.92rem}
+.doc input[type=file]{width:100%;margin-top:6px;font-size:.9rem}
+.btn{border:0;background:var(--brand);color:#fff;border-radius:11px;padding:12px 16px;font-weight:700;font-size:1rem;cursor:pointer;width:100%;min-height:46px}
+.btn.g{background:var(--card);color:var(--ink);border:1.5px solid var(--line);margin-top:10px}
+.btn:disabled{opacity:.55;cursor:default}
+.err{background:var(--warn2);color:var(--warn);border-radius:10px;padding:10px 12px;margin:12px 0 0;font-weight:600;display:none}
+.err.on{display:block}
+.note{background:var(--amber2);color:var(--amber);border-radius:10px;padding:10px 12px;font-size:.9rem;margin-top:10px}
+.state{text-align:center;padding:22px 12px}
+.state .ic{font-size:2.6rem}
+.state h2{margin:6px 0}
+.prog{height:8px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:12px}
+.prog i{display:block;height:100%;width:0;background:var(--brand);transition:width .2s}
+.ctl #back{width:auto;padding:0 12px;margin-inline-end:auto;font-weight:600}
+.home .btn{margin-top:12px}
+.home .btn.g{margin-top:12px}
+.home p.mute{font-size:.9rem;margin:10px 0 0;text-align:center}
+.hide{display:none!important}
+.agree{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:.92rem}
+.agree input{margin-top:3px;width:18px;height:18px;flex:none}
+
+.hp{position:absolute;top:0;left:0;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0);pointer-events:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hd">
+    <div class="ctl"><button id="back" type="button" class="hide"></button><select class="lng" id="lng" aria-label="Language"><option value="fr">Français</option><option value="en">English</option><option value="ar">العربية</option></select><button id="th" type="button" aria-label="Theme">🌙</button></div>
+    <div class="brand"><img id="logo" src="/logo.png" alt="Logo S.C.R.V"><div><h1 class="rk" lang="ar" dir="rtl">رفيقي</h1><div class="mute">S.C.R.V · <span dir="rtl" lang="ar">مؤسسة الرفيق لتصليح المركبات</span></div></div></div>
+  </header>
+  <!-- 1. landing page: no information asked here -->
+  <section id="home" class="home">
+    <img class="banner" id="banner" src="/banner.jpg" alt="">
+    <div class="flag"><span class="fl">🚩</span><span><b>JOIN Dépanini</b><small data-k="flag_sub"></small></span></div>
+    <h1 data-k="title"></h1>
+    <p class="sub" data-k="intro"></p>
+    <div class="card" id="actCard">
+      <h2 data-k="s_type"></h2>
+      <div class="seg" id="kind"></div>
+      <div class="fl"><span data-k="f_cats"></span><div class="chk" id="cats"></div></div>
+      <div class="err" id="err0" role="alert"></div>
+    </div>
+    <button class="btn" id="next" type="button" data-k="next"></button>
+    <button class="btn g hide" id="track" type="button" data-k="track"></button>
+    <button class="btn g hide" id="inst" type="button" data-k="install"></button>
+    <p class="mute hide" id="instHelp"></p>
+  </section>
+
+  <!-- 2. information page -->
+  <form id="form" class="hide" novalidate>
+    <h1 data-k="details_t"></h1>
+    <p class="sub" data-k="details_d"></p>
+    <div class="recap" id="recap"></div>
+
+    <div class="card">
+      <h2 data-k="s_you"></h2>
+      <label class="f"><span data-k="f_nm"></span><input class="inp" id="nm" maxlength="80" autocomplete="name"></label>
+      <label class="f"><span data-k="f_company"></span> <small data-k="opt"></small><input class="inp" id="company" maxlength="100" autocomplete="organization"></label>
+      <label class="f"><span data-k="f_ph"></span><input class="inp" id="ph" type="tel" inputmode="tel" maxlength="20" autocomplete="tel"></label>
+      <label class="f"><span data-k="f_email"></span> <small data-k="opt"></small><input class="inp" id="email" type="email" maxlength="120" autocomplete="email"></label>
+      <label class="f"><span data-k="f_addr"></span> <small data-k="opt"></small><input class="inp" id="address" maxlength="200" autocomplete="street-address"></label>
+      <label class="f"><span data-k="f_msg"></span> <small data-k="opt"></small><textarea class="inp" id="message" maxlength="500"></textarea></label>
+    </div>
+
+    <div class="card">
+      <h2 data-k="s_pin"></h2>
+      <p class="sub" style="margin:0" data-k="pin_help"></p>
+      <label class="f"><span data-k="f_pin"></span><input class="inp" id="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>
+      <label class="f"><span data-k="f_pin2"></span><input class="inp" id="pin2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>
+    </div>
+
+    <div class="card">
+      <h2 data-k="s_docs"></h2>
+      <p class="sub" style="margin:0" data-k="docs_help"></p>
+      <div class="doc"><b data-k="d_id"></b><input type="file" id="d_id" accept="image/jpeg,image/png,image/webp,application/pdf"></div>
+      <div class="doc"><b data-k="d_license"></b><input type="file" id="d_license" accept="image/jpeg,image/png,image/webp,application/pdf"></div>
+      <div class="doc"><b data-k="d_insurance"></b><input type="file" id="d_insurance" accept="image/jpeg,image/png,image/webp,application/pdf"></div>
+      <div class="doc"><b data-k="d_other"></b><input type="file" id="d_other" accept="image/jpeg,image/png,image/webp,application/pdf"></div>
+      <div class="note" data-k="docs_note"></div>
+    </div>
+
+    <label class="agree"><input type="checkbox" id="agree"><span data-k="agree"></span></label>
+    <input class="hp" id="site" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <div class="err" id="err" role="alert"></div>
+    <div class="prog hide" id="prog"><i></i></div>
+    <button class="btn" id="send" type="submit" style="margin-top:14px" data-k="send"></button>
+    <button class="btn g" id="back2" type="button" data-k="back"></button>
+  </form>
+
+  <!-- 3. a document failed: retry -->
+  <div id="retry" class="card hide">
+    <h2 data-k="retry_t"></h2>
+    <p class="sub" data-k="retry_d"></p>
+    <div class="err on" id="rerr"></div>
+    <button class="btn" id="retryBtn" data-k="retry_b" style="margin-top:12px"></button>
+  </div>
+
+  <!-- track a request: phone number + PIN chosen at registration -->
+  <div id="trackBox" class="card hide">
+    <h2 data-k="track"></h2>
+    <p class="sub" style="margin:0" data-k="track_d"></p>
+    <label class="f"><span data-k="f_ph"></span><input class="inp" id="tph" type="tel" inputmode="tel" maxlength="20" autocomplete="tel"></label>
+    <label class="f"><span data-k="f_pin_short"></span><input class="inp" id="tpin" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password"></label>
+    <div class="err" id="terr" role="alert"></div>
+    <button class="btn" id="tgo" type="button" data-k="track_go" style="margin-top:14px"></button>
+  </div>
+
+  <!-- 4. status -->
+  <div id="status" class="card state hide">
+    <div class="ic" id="sIc"></div><h2 id="sT"></h2><p class="sub" id="sD"></p>
+    <button class="btn g" id="sRefresh" data-k="refresh"></button>
+    <button class="btn g hide" id="sNew" data-k="new_app"></button>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const TR={
+fr:{flag_sub:'Services et Interventions',next:'Suivant ›',details_t:'Dernière étape',details_d:'Renseignez vos coordonnées, choisissez votre PIN et joignez vos documents.',track:'Suivre ma demande',track_d:'Entrez le téléphone et le PIN utilisés lors de votre demande.',f_pin_short:'PIN',track_go:'Voir l’état de ma demande',track_bad:'Téléphone ou PIN incorrect.',back:'Retour',install:'📲 Installer l’application',iosHelp:'Sur iPhone : touchez le bouton Partager, puis « Sur l’écran d’accueil ».',title:'Rejoindre l’équipe S.C.R.V',intro:'Vous êtes intervenant ou prestataire de services ? Envoyez votre demande avec vos documents. L’administration vérifie votre dossier puis vous ajoute à la liste.',
+s_type:'Votre activité',k_int:'Intervenant',k_int_d:'Dépannage, mécanique, électricité…',k_srv:'Service',k_srv_d:'Pièces de rechange, pneus…',f_cats:'Spécialités (au moins une)',
+s_you:'Vos informations',f_nm:'Nom complet',f_company:'Entreprise',f_ph:'Téléphone',f_email:'E-mail',f_addr:'Adresse / zone d’intervention',f_msg:'Message',opt:'(facultatif)',
+s_pin:'Votre code d’accès',pin_help:'Ce PIN servira à vous connecter à l’application une fois votre demande acceptée. Ne le partagez pas.',f_pin:'PIN (6 à 8 chiffres)',f_pin2:'Confirmer le PIN',
+s_docs:'Vos documents',docs_help:'Photo ou PDF, 6 Mo maximum par fichier.',d_id:'Pièce d’identité (obligatoire)',d_license:'Registre de commerce / agrément / permis',d_insurance:'Assurance',d_other:'Autre document',
+docs_note:'Les documents sont lisibles uniquement par l’administration.',agree:'Je certifie que ces informations sont exactes et j’accepte qu’elles soient vérifiées.',send:'Enregistrer et quitter',
+e_kind:'Choisissez votre activité.',e_cats:'Choisissez au moins une spécialité.',e_nm:'Indiquez votre nom (2 caractères minimum).',e_ph:'Numéro de téléphone invalide.',e_email:'Adresse e-mail invalide.',e_pin:'Le PIN doit contenir 6 à 8 chiffres.',e_pin2:'Les deux PIN ne sont pas identiques.',e_id:'Ajoutez votre pièce d’identité.',e_agree:'Veuillez cocher la confirmation.',e_big:'Fichier trop volumineux (6 Mo maximum).',e_type:'Fichier non accepté : photo (JPEG, PNG, WebP) ou PDF uniquement.',
+duplicate_phone:'Ce numéro est déjà enregistré dans l’équipe.',already_pending:'Une demande est déjà en cours pour ce numéro.',too_many:'Trop de tentatives. Réessayez plus tard.',consent:'Veuillez cocher la confirmation.',generic:'Une erreur est survenue. Réessayez.',net:'Connexion impossible. Vérifiez votre réseau.',
+sending:'Envoi…',retry_t:'Dossier incomplet',retry_d:'Votre demande est enregistrée mais certains documents n’ont pas pu être envoyés.',retry_b:'Renvoyer les documents',
+p_t:'Demande reçue',p_d:'L’administration vérifie vos documents. Revenez sur cette page pour suivre la décision.',a_t:'Demande acceptée',a_d:'Bienvenue dans l’équipe ! Connectez-vous sur la page intervenant avec votre numéro de téléphone et le PIN choisi.',r_t:'Demande refusée',r_d:'Votre demande n’a pas été retenue.',reason:'Motif : ',refresh:'Actualiser',new_app:'Nouvelle demande',login:'Ouvrir l’application intervenant'},
+en:{flag_sub:'Services & Interventions',next:'Next ›',details_t:'Last step',details_d:'Enter your details, choose your PIN and attach your documents.',track:'Track my request',track_d:'Enter the phone number and PIN you used for your request.',f_pin_short:'PIN',track_go:'See my request status',track_bad:'Wrong phone number or PIN.',back:'Back',install:'📲 Install the app',iosHelp:'On iPhone: tap the Share button, then “Add to Home Screen”.',title:'Join the S.C.R.V team',intro:'Are you an intervenant or a service provider? Send your request with your documents. The administration checks your file, then adds you to the list.',
+s_type:'Your activity',k_int:'Intervenant',k_int_d:'Breakdown, mechanics, electrics…',k_srv:'Service',k_srv_d:'Spare parts, tyres…',f_cats:'Specialities (at least one)',
+s_you:'Your details',f_nm:'Full name',f_company:'Company',f_ph:'Phone',f_email:'E-mail',f_addr:'Address / area covered',f_msg:'Message',opt:'(optional)',
+s_pin:'Your access code',pin_help:'You will use this PIN to sign in once your request is accepted. Do not share it.',f_pin:'PIN (6 to 8 digits)',f_pin2:'Confirm the PIN',
+s_docs:'Your documents',docs_help:'Photo or PDF, 6 MB maximum per file.',d_id:'ID document (required)',d_license:'Business registration / licence / permit',d_insurance:'Insurance',d_other:'Other document',
+docs_note:'Only the administration can read your documents.',agree:'I confirm this information is accurate and accept that it is verified.',send:'Save and exit',
+e_kind:'Choose your activity.',e_cats:'Choose at least one speciality.',e_nm:'Enter your name (2 characters minimum).',e_ph:'Invalid phone number.',e_email:'Invalid e-mail address.',e_pin:'The PIN must have 6 to 8 digits.',e_pin2:'The two PINs do not match.',e_id:'Add your ID document.',e_agree:'Please tick the confirmation.',e_big:'File too large (6 MB maximum).',e_type:'File not accepted: photo (JPEG, PNG, WebP) or PDF only.',
+duplicate_phone:'This number is already registered in the team.',already_pending:'A request is already pending for this number.',too_many:'Too many attempts. Try again later.',consent:'Please tick the confirmation.',generic:'Something went wrong. Please try again.',net:'Cannot connect. Check your network.',
+sending:'Sending…',retry_t:'Incomplete file',retry_d:'Your request is saved but some documents could not be sent.',retry_b:'Send the documents again',
+p_t:'Request received',p_d:'The administration is checking your documents. Come back to this page to follow the decision.',a_t:'Request accepted',a_d:'Welcome to the team! Sign in on the intervenant page with your phone number and the PIN you chose.',r_t:'Request declined',r_d:'Your request was not accepted.',reason:'Reason: ',refresh:'Refresh',new_app:'New request',login:'Open the intervenant app'},
+ar:{flag_sub:'خدمات وتدخلات',next:'‹ التالي',details_t:'الخطوة الأخيرة',details_d:'أدخل معلوماتك، اختر رمزك وأرفق وثائقك.',track:'تتبّع طلبي',track_d:'أدخل رقم الهاتف والرمز اللذين استعملتهما عند طلبك.',f_pin_short:'الرمز',track_go:'عرض حالة طلبي',track_bad:'رقم الهاتف أو الرمز غير صحيح.',back:'رجوع',install:'📲 تثبيت التطبيق',iosHelp:'على iPhone: اضغط على زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».',title:'انضم إلى فريق S.C.R.V',intro:'هل أنت متدخل أو مقدّم خدمات؟ أرسل طلبك مع وثائقك. تتحقق الإدارة من ملفك ثم تضيفك إلى القائمة.',
+s_type:'نشاطك',k_int:'متدخل',k_int_d:'تصليح، ميكانيك، كهرباء…',k_srv:'خدمة',k_srv_d:'قطع غيار، عجلات…',f_cats:'التخصصات (واحد على الأقل)',
+s_you:'معلوماتك',f_nm:'الاسم الكامل',f_company:'المؤسسة',f_ph:'الهاتف',f_email:'البريد الإلكتروني',f_addr:'العنوان / منطقة التدخل',f_msg:'رسالة',opt:'(اختياري)',
+s_pin:'رمز الدخول',pin_help:'ستستعمل هذا الرمز للدخول إلى التطبيق بعد قبول طلبك. لا تشاركه.',f_pin:'الرمز (6 إلى 8 أرقام)',f_pin2:'تأكيد الرمز',
+s_docs:'وثائقك',docs_help:'صورة أو PDF، الحد الأقصى 6 ميغابايت لكل ملف.',d_id:'وثيقة الهوية (إجباري)',d_license:'السجل التجاري / الاعتماد / الرخصة',d_insurance:'التأمين',d_other:'وثيقة أخرى',
+docs_note:'لا يمكن لأحد قراءة وثائقك سوى الإدارة.',agree:'أؤكد أن هذه المعلومات صحيحة وأقبل التحقق منها.',send:'حفظ وخروج',
+e_kind:'اختر نشاطك.',e_cats:'اختر تخصصًا واحدًا على الأقل.',e_nm:'أدخل اسمك (حرفان على الأقل).',e_ph:'رقم هاتف غير صالح.',e_email:'بريد إلكتروني غير صالح.',e_pin:'يجب أن يتكون الرمز من 6 إلى 8 أرقام.',e_pin2:'الرمزان غير متطابقين.',e_id:'أضف وثيقة الهوية.',e_agree:'يرجى تأكيد الموافقة.',e_big:'الملف كبير جدًا (6 ميغابايت كحد أقصى).',e_type:'ملف غير مقبول: صورة (JPEG، PNG، WebP) أو PDF فقط.',
+duplicate_phone:'هذا الرقم مسجّل بالفعل في الفريق.',already_pending:'يوجد طلب قيد المعالجة لهذا الرقم.',too_many:'محاولات كثيرة. حاول لاحقًا.',consent:'يرجى تأكيد الموافقة.',generic:'حدث خطأ. حاول مرة أخرى.',net:'تعذّر الاتصال. تحقق من الشبكة.',
+sending:'جارٍ الإرسال…',retry_t:'ملف غير مكتمل',retry_d:'تم حفظ طلبك لكن تعذّر إرسال بعض الوثائق.',retry_b:'إعادة إرسال الوثائق',
+p_t:'تم استلام الطلب',p_d:'تتحقق الإدارة من وثائقك. عد إلى هذه الصفحة لمتابعة القرار.',a_t:'تم قبول الطلب',a_d:'مرحبًا بك في الفريق! سجّل الدخول في صفحة المتدخل برقم هاتفك والرمز الذي اخترته.',r_t:'تم رفض الطلب',r_d:'لم يتم قبول طلبك.',reason:'السبب: ',refresh:'تحديث',new_app:'طلب جديد',login:'فتح تطبيق المتدخل'}
+};
+let lang=(()=>{try{const l=localStorage.getItem('scrv_join_lang')||localStorage.getItem('scrv-lang');if(TR[l])return l}catch(e){}const n=(navigator.language||'fr').slice(0,2);return TR[n]?n:'fr'})();
+const T=k=>TR[lang][k]||TR.fr[k]||k;
+let cats=[],ticket=null,pendingDocs=[],TKEY='scrv_join_ticket',instEvt=null,instOpen=false;
+function applyLang(){
+  document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';$('lng').value=lang;
+  document.querySelectorAll('[data-k]').forEach(e=>e.textContent=T(e.dataset.k));
+  document.title='S.C.R.V – '+T('title');$('back').textContent=(lang==='ar'?'› ':'‹ ')+T('back');drawKinds();drawRecap();if(instOpen)$('instHelp').textContent=T('iosHelp');drawCats();if(!$('status').classList.contains('hide'))showStatus(lastStatus);
+}
+$('th').onclick=()=>{const d=document.documentElement,cur=d.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'),v=cur==='dark'?'light':'dark';d.dataset.theme=v;$('th').textContent=v==='dark'?'☀️':'🌙';try{localStorage.setItem('scrv-theme',v)}catch(_){}};
+{const d=document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');$('th').textContent=d==='dark'?'☀️':'🌙'}
+$('lng').onchange=e=>{lang=e.target.value;try{localStorage.setItem('scrv_join_lang',lang)}catch(_){}applyLang()};
+
+/* the two activity cards: icon, name and description are set by the administrator (/api/join/config); these defaults work offline */
+let JOIN={intervention:{icon:'🔧',img:'',nm:{fr:'Intervenant',en:'Intervenant',ar:'متدخل'},desc:{fr:'Dépannage, mécanique, électricité…',en:'Breakdown, mechanics, electrics…',ar:'تصليح، ميكانيك، كهرباء…'}},
+  service:{icon:'🛞',img:'',nm:{fr:'Service',en:'Service',ar:'خدمة'},desc:{fr:'Pièces de rechange, pneus…',en:'Spare parts, tyres…',ar:'قطع غيار، عجلات…'}}};
+try{const c=JSON.parse(localStorage.getItem('scrv_join_cfg')||'null');if(c&&c.intervention&&c.service)JOIN=c}catch(e){}
+let curKind='intervention';
+function kind(){return curKind}
+function iconNode(c){const w=document.createElement('span');w.className='ic';if(c.img&&/^data:image\/(png|jpeg|webp);base64,/.test(c.img)){const i=document.createElement('img');i.src=c.img;i.alt='';w.append(i)}else w.textContent=c.icon||'';return w}
+function drawKinds(){
+  const box=$('kind');box.innerHTML='';
+  ['intervention','service'].forEach(k=>{
+    const c=JOIN[k],l=document.createElement('label'),r=document.createElement('input'),tx=document.createElement('span'),b=document.createElement('b'),sm=document.createElement('small');
+    r.type='radio';r.name='kind';r.value=k;r.checked=curKind===k;
+    b.textContent=(c.nm&&(c.nm[lang]||c.nm.fr))||k;sm.textContent=(c.desc&&(c.desc[lang]||c.desc.fr))||'';
+    tx.className='tx';tx.append(b,sm);l.append(r,iconNode(c),tx);box.append(l);
+  });
+}
+$('kind').addEventListener('change',e=>{if(e.target.name!=='kind')return;curKind=e.target.value;document.querySelectorAll('#cats input').forEach(x=>x.checked=false);drawCats();err0('');if(window.reloadOptions)window.reloadOptions()});
+function drawCats(){
+  const k=kind(),keep=new Set([...document.querySelectorAll('#cats input:checked')].map(x=>x.value));
+  $('cats').innerHTML='';
+  cats.filter(c=>c.kind===k).forEach(c=>{const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.value=c.id;i.checked=keep.has(c.id);l.append(i,document.createTextNode(c.nm));$('cats').append(l)});
+}
+$('cats').addEventListener('change',()=>err0(''));
+function err0(m){const e=$('err0');e.textContent=m||'';e.classList.toggle('on',!!m)}
+function drawRecap(){
+  const c=JOIN[kind()],names=[...document.querySelectorAll('#cats input:checked')].map(x=>x.parentNode.textContent);
+  const r=$('recap');r.innerHTML='';r.append(iconNode(c));const t=document.createElement('span');t.textContent=((c.nm&&(c.nm[lang]||c.nm.fr))||'')+(names.length?' · '+names.join(', '):'');r.append(t);
+}
+
+let pushed=false;
+function show(which){['home','form','retry','status','trackBox'].forEach(id=>$(id).classList.toggle('hide',id!==which));$('back').classList.toggle('hide',which==='home');window.scrollTo(0,0)}
+/* page 1 (landing) -> page 2 (information): the phone/browser Back button returns to the landing page */
+function goForm(){if(location.hash!=='#info'){history.pushState(null,'','#info');pushed=true}show('form')}
+function goHome(){if(pushed){history.back();return}if(location.hash)history.replaceState(null,'',location.pathname+location.search);show('home')}
+window.addEventListener('popstate',()=>{pushed=false;show(location.hash==='#info'&&document.querySelectorAll('#cats input:checked').length?'form':'home')});
+$('next').onclick=()=>{
+  if(!document.querySelectorAll('#cats input:checked').length){err0(T('e_cats'));return}
+  err0('');drawRecap();goForm();
+};
+$('back').onclick=goHome;$('back2').onclick=goHome;
+function updateTrack(){$('track').classList.remove('hide')}
+function err(m){const e=$('err');e.textContent=m||'';e.classList.toggle('on',!!m);if(m)e.scrollIntoView({block:'center',behavior:'smooth'})}
+const apiErr=e=>T(e&&e.code)!==(e&&e.code)?T(e.code):T('generic');
+async function call(method,url,body,raw){
+  let r;try{r=await fetch(url,{method,headers:body&&!raw?{'Content-Type':'application/json'}:undefined,body:body?(raw?body:JSON.stringify(body)):undefined})}catch(e){throw{code:'net'}}
+  let j={};try{j=await r.json()}catch(e){}
+  if(!r.ok)throw{code:r.status===413?'e_big':r.status===415?'e_type':(j.error||'generic')};
+  return j;
+}
+
+const SLOTS=['id','license','insurance','other'];
+function validate(){
+  const nm=$('nm').value.trim(),ph=$('ph').value.trim(),em=$('email').value.trim(),pin=$('pin').value;
+  if(!document.querySelectorAll('#cats input:checked').length)return T('e_cats');
+  if(nm.length<2)return T('e_nm');
+  if(!/^\+?[0-9 ()-]{8,20}$/.test(ph))return T('e_ph');
+  if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))return T('e_email');
+  if(!/^[0-9]{6,8}$/.test(pin))return T('e_pin');
+  if(pin!==$('pin2').value)return T('e_pin2');
+  if(!$('d_id').files[0])return T('e_id');
+  for(const s of SLOTS){const f=$('d_'+s).files[0];if(f&&f.size>6*1024*1024)return T('e_big')}
+  if(!$('agree').checked)return T('e_agree');
+  return '';
+}
+function setProg(n,total){$('prog').classList.remove('hide');$('prog').firstElementChild.style.width=Math.round(100*n/Math.max(1,total))+'%'}
+
+async function uploadAll(){
+  const total=pendingDocs.length;let done=0;
+  while(pendingDocs.length){
+    const d=pendingDocs[0];
+    await call('POST','/api/applications/'+encodeURIComponent(ticket)+'/documents?label='+d.label,d.file,true);
+    pendingDocs.shift();setProg(++done,total);
+  }
+}
+$('form').addEventListener('submit',async e=>{
+  e.preventDefault();err('');
+  if($('site').value)return;                                          // honeypot: bots fill hidden fields
+  const bad=validate();if(bad)return err(bad);
+  const btn=$('send');btn.disabled=true;btn.textContent=T('sending');
+  try{
+    const j=await call('POST','/api/applications',{kind:kind(),nm:$('nm').value.trim(),company:$('company').value.trim(),ph:$('ph').value.trim(),email:$('email').value.trim(),address:$('address').value.trim(),message:$('message').value.trim(),
+      categories:[...document.querySelectorAll('#cats input:checked')].map(x=>x.value),pin:$('pin').value,agree:true});
+    ticket=j.ticket;try{localStorage.setItem(TKEY,ticket)}catch(_){}updateTrack();
+    pendingDocs=SLOTS.filter(s=>$('d_'+s).files[0]).map(s=>({label:s,file:$('d_'+s).files[0]}));
+    $('pin').value=$('pin2').value='';
+    try{await uploadAll()}catch(x){$('rerr').textContent=apiErr(x);show('retry');return}
+    await loadStatus();
+  }catch(x){err(apiErr(x))}
+  finally{btn.disabled=false;btn.textContent=T('send');$('prog').classList.add('hide')}
+});
+$('retryBtn').onclick=async()=>{
+  $('retryBtn').disabled=true;
+  try{await uploadAll();await loadStatus()}catch(x){$('rerr').textContent=apiErr(x)}
+  finally{$('retryBtn').disabled=false}
+};
+
+let lastStatus=null,creds=null;
+function showStatus(s){
+  lastStatus=s;show('status');
+  const m={pending:['⏳','p'],approved:['✅','a'],rejected:['❌','r']}[s.status]||['⏳','p'];
+  $('sIc').textContent=m[0];$('sT').textContent=T(m[1]+'_t');
+  const d=$('sD');d.textContent=T(m[1]+'_d')+(s.status==='rejected'&&s.reason?'\n'+T('reason')+s.reason:'');d.style.whiteSpace='pre-line';
+  $('sRefresh').classList.toggle('hide',s.status!=='pending');
+  $('sNew').classList.toggle('hide',s.status==='pending');
+  const old=$('sLogin');if(old)old.remove();
+  if(s.status==='approved'){const a=document.createElement('a');a.id='sLogin';a.href='/driver.html';a.className='btn';a.style.cssText='display:block;text-decoration:none;text-align:center;line-height:22px;margin-top:10px';a.textContent=T('login');$('sD').after(a)}
+}
+async function loadStatus(){
+  try{showStatus(ticket?await call('GET','/api/applications/status?ticket='+encodeURIComponent(ticket)):await call('POST','/api/applications/track',creds))}
+  catch(x){if(x.code==='not_found'){try{localStorage.removeItem(TKEY)}catch(_){}ticket=null;updateTrack();show('home')}else{show('status');$('sIc').textContent='⚠️';$('sT').textContent=apiErr(x);$('sD').textContent=''}}
+}
+$('sRefresh').onclick=loadStatus;
+$('sNew').onclick=()=>{try{localStorage.removeItem(TKEY)}catch(_){}ticket=null;updateTrack();$('form').reset();curKind='intervention';drawKinds();drawCats();err0('');if(location.hash)history.replaceState(null,'',location.pathname+location.search);pushed=false;show('home')};
+$('track').onclick=()=>{$('terr').classList.remove('on');$('tpin').value='';show('trackBox')};
+$('tgo').onclick=async()=>{
+  const e=$('terr');e.classList.remove('on');
+  const ph=$('tph').value.trim(),pin=$('tpin').value;
+  if(!/^\+?[0-9 ()-]{8,20}$/.test(ph)){e.textContent=T('e_ph');e.classList.add('on');return}
+  if(!/^[0-9]{6,8}$/.test(pin)){e.textContent=T('e_pin');e.classList.add('on');return}
+  $('tgo').disabled=true;
+  try{creds={ph,pin};ticket=null;showStatus(await call('POST','/api/applications/track',creds));$('tpin').value=''}
+  catch(x){creds=null;e.textContent=x.code==='track_bad'?T('track_bad'):apiErr(x);e.classList.add('on')}
+  finally{$('tgo').disabled=false}
+};
+
+(async()=>{
+  applyLang();
+  fetch('/api/config').then(r=>r.json()).then(c=>{const co=c.company||{};if(co.logoCustomer)$('logo').src=co.logoCustomer;if(co.bannerCustomer)$('banner').src=co.bannerCustomer}).catch(()=>{});
+  loadJoinCfg();
+  async function loadOptions(first){
+    try{cats=await call('GET','/api/applications/options',null,false);drawCats()}catch(x){if(first)err0(apiErr(x))}
+  }
+  window.reloadOptions=loadOptions;
+  function loadJoinCfg(){fetch('/api/join/config',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(c=>{if(c&&c.intervention&&c.service){JOIN=c;try{localStorage.setItem('scrv_join_cfg',JSON.stringify(c))}catch(_){}drawKinds();drawRecap()}}).catch(()=>{})}
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){loadJoinCfg();loadOptions()}});
+  setInterval(()=>{if(!document.hidden&&!$('home').classList.contains('hide')){loadJoinCfg();loadOptions()}},30000);   // administrator changes appear without reloading
+  loadOptions(true);
+  try{ticket=localStorage.getItem(TKEY)}catch(_){}
+  updateTrack();show('home');if(location.hash)history.replaceState(null,'',location.pathname+location.search);   // a reload starts again on page 1: the choices live there
+})();
+
+/* installable app */
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function instShow(){$('inst').classList.toggle('hide',standalone()||!(instEvt||isIOS))}
+$('inst').onclick=async()=>{
+  if(instEvt){instEvt.prompt();try{await instEvt.userChoice}catch(e){}instEvt=null;instShow();return}
+  instOpen=!instOpen;$('instHelp').textContent=T('iosHelp');$('instHelp').classList.toggle('hide',!instOpen);
+};
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEvt=e;instShow()});
+window.addEventListener('appinstalled',()=>{instEvt=null;instShow()});
+instShow();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js?v=2.14.29',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+</script>
+</body>
+</html>
