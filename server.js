@@ -27,7 +27,7 @@ const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replac
 const PAY = payments.load();          // online card payment provider (see payments.js)
 // version of this server program; the admin and intervenant pages compare it with their own and warn when the server
 // was not restarted after an update (the pages are read from disk at each visit, the program only when it starts)
-const APP_VERSION = '2.14.20';
+const APP_VERSION = '2.14.29';
 const FB_MAX = 10;                    // feedback scale 1..FB_MAX (database accepts up to 10)
 
 /* ---- Business rules (the server is the source of truth for prices) ---- */
@@ -107,6 +107,51 @@ async function saveCompany(b) {
   const value = Object.fromEntries(Object.entries(COMPANY_MAX).map(([k, max]) => [k, String(b[k] == null ? '' : b[k]).trim().slice(0, max)]));
   await pool.query("INSERT INTO app_settings (key, value) VALUES ('company', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()", [JSON.stringify(value)]);
   return value;
+}
+// Join page: the two activity cards (Intervenant / Service) — icon, name and description, per language — are edited by the administrator
+const JOIN_LANGS = ['fr', 'en', 'ar'];
+const JOIN_DEFAULT = {
+  intervention: { icon: '🔧', img: '', nm: { fr: 'Intervenant', en: 'Intervenant', ar: 'متدخل' }, desc: { fr: 'Dépannage, mécanique, électricité…', en: 'Breakdown, mechanics, electrics…', ar: 'تصليح، ميكانيك، كهرباء…' } },
+  service:      { icon: '🛞', img: '', nm: { fr: 'Service', en: 'Service', ar: 'خدمة' }, desc: { fr: 'Pièces de rechange, pneus…', en: 'Spare parts, tyres…', ar: 'قطع غيار، عجلات…' } }
+};
+const JOIN_IMG_MAX = 150 * 1024;
+async function getJoinPage() {
+  const row = (await pool.query("SELECT value FROM app_settings WHERE key = 'join_page'")).rows[0], v = (row && row.value) || {};
+  const out = {};
+  for (const k of Object.keys(JOIN_DEFAULT)) {
+    const d = JOIN_DEFAULT[k], o = v[k] || {};
+    out[k] = { icon: typeof o.icon === 'string' ? o.icon : d.icon, img: typeof o.img === 'string' ? o.img : '', nm: {}, desc: {} };
+    for (const l of JOIN_LANGS) {
+      out[k].nm[l] = (o.nm && typeof o.nm[l] === 'string' && o.nm[l].trim()) ? o.nm[l] : d.nm[l];
+      out[k].desc[l] = (o.desc && typeof o.desc[l] === 'string') ? o.desc[l] : d.desc[l];
+    }
+  }
+  return out;
+}
+async function saveJoinPage(b) {
+  if (!b || typeof b !== 'object') bad('body');
+  const out = {};
+  for (const k of Object.keys(JOIN_DEFAULT)) {
+    const o = b[k]; if (!o || typeof o !== 'object') bad(k);
+    const icon = String(o.icon == null ? '' : o.icon).trim().slice(0, 8);
+    let img = o.img == null ? '' : o.img;
+    if (typeof img !== 'string') bad('img');
+    if (img) {      // a small picture replaces the emoji: the content is checked, not the name
+      const m = img.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+      if (!m || img.length > JOIN_IMG_MAX * 1.4) bad('img');
+      const bytes = Buffer.from(m[2], 'base64');
+      if (bytes.length > JOIN_IMG_MAX || !['image/png', 'image/jpeg', 'image/webp'].includes(sniffFile(bytes))) bad('img');
+    }
+    out[k] = { icon, img, nm: {}, desc: {} };
+    for (const l of JOIN_LANGS) {
+      const nm = String(o.nm && o.nm[l] != null ? o.nm[l] : '').trim().slice(0, 40);
+      if (nm.length < 2) bad('nm_' + l);
+      out[k].nm[l] = nm;
+      out[k].desc[l] = String(o.desc && o.desc[l] != null ? o.desc[l] : '').trim().slice(0, 90);
+    }
+  }
+  await pool.query("INSERT INTO app_settings (key, value) VALUES ('join_page', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()", [JSON.stringify(out)]);
+  return getJoinPage();
 }
 const BANK = { holder: process.env.PAY_HOLDER || '', ccp: process.env.PAY_CCP || '', rip: process.env.PAY_RIP || '', rib: process.env.PAY_RIB || '' };
 function sniffFile(b) {      // trust the content, not the name or the header the browser sent
@@ -458,11 +503,11 @@ function cleanPermissions(v){
 function enforceAdminPermission(who,method,path){
   if(who.master||path==='/api/admin/me')return;
   const seg=path.replace(/^\/api\/admin\/?/,'').split('/')[0];
-  const map={requests:'req',history:'req',proofs:'req','completion-proofs':'req','broadcast-replies':'req',subscribers:'sub',drivers:'drv','broadcast-drivers':'bcast','broadcast-categories':'bcast',stations:'sta',feedback:'fb',payments:'pay',company:'co',pricing:'pri','non-subscriber-fault-pricing':'pri','subscription-packs':'pri','subscription-formulas':'pri',admins:'acc',export:'req',overview:'ov'};
+  const map={requests:'req',history:'req',proofs:'req','completion-proofs':'req','broadcast-replies':'req',subscribers:'sub',drivers:'drv','broadcast-drivers':'bcast','broadcast-categories':'bcast','broadcast-applications':'bcast','join-page':'bcast',stations:'sta',feedback:'fb',payments:'pay',company:'co',pricing:'pri','non-subscriber-fault-pricing':'pri','subscription-packs':'pri','subscription-formulas':'pri',admins:'acc',export:'req',overview:'ov'};
   const mod=map[seg]; if(!mod)return;
   if(mod==='co'||mod==='pri')globalOnly(who);
   let action=method==='GET'?'view':method==='POST'?'create':(method==='PATCH'||method==='PUT')?'edit':method==='DELETE'?'delete':'view';
-  if(/\/(verify|approve)(\/|$)/.test(path))action='approve';
+  if(/\/(verify|approve|reject)(\/|$)/.test(path))action='approve';
   if(path.includes('/export/'))action='export';
   const p=who.permissions||{}; if(!(p[mod]&&p[mod].view===true))throw new HttpError(403,'permission_denied');
   if(action!=='view'&&!(p[mod]&&p[mod][action]===true)&&!(p[mod]&&p[mod].manage===true))throw new HttpError(403,'permission_denied');
@@ -768,6 +813,120 @@ async function createBroadcastDriver(b, who) {
   const st = station ? (await pool.query('SELECT nm FROM stations WHERE id=$1', [station])).rows[0] : null;
   return { ...d, stationNm: st ? st.nm : null };
 }
+/* ---- Join requests: external intervenants / services ask to be part of the team; an administrator checks the documents ---- */
+const APP_DOC_LABELS = ['id', 'license', 'insurance', 'other'], APP_DOCS_MAX = 6;
+const APP_COLS = `a.id, a.kind, a.nm, a.company, a.ph, a.email, a.address, a.message, a.categories, a.status, a.reject_reason, a.reviewed_by, a.reviewed_at, a.driver_id, a.created_at`;
+async function appCategories(list, kind) {
+  if (!Array.isArray(list) || !list.length || list.length > 12 || !list.every(x => typeof x === 'string' && UUID.test(x))) bad('categories');
+  const ids = [...new Set(list.map(x => x.toLowerCase()))];
+  const ok = (await pool.query('SELECT id FROM broadcast_categories WHERE id = ANY($1::uuid[])' + (kind ? ' AND kind = $2' : ''), kind ? [ids, kind] : [ids])).rows;
+  if (ok.length !== ids.length) bad('categories');
+  return ids;
+}
+async function createApplication(b, ip) {
+  if (blocked('apply:' + ip, 5)) throw new HttpError(429, 'too_many');
+  const kind = oneOf(b.kind, ['intervention', 'service'], 'kind');
+  const nm = str(b.nm, 2, 80, 'nm'), ph = phone(b.ph), pin = newPin(b.pin);
+  const opt = (v, max, f) => (v == null || v === '') ? null : str(v, 1, max, f);
+  const company = opt(b.company, 100, 'company'), address = opt(b.address, 200, 'address'), message = opt(b.message, 500, 'message');
+  let email = opt(b.email, 120, 'email'); if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) bad('email');
+  if (b.agree !== true) throw new HttpError(400, 'consent');
+  const categories = await appCategories(b.categories, kind);
+  if ((await pool.query('SELECT 1 FROM drivers WHERE ph = $1', [ph])).rowCount) throw new HttpError(409, 'duplicate_phone');
+  count('apply:' + ip, 3600000);
+  const { salt, pinHash } = await pinFields(pin), ticket = crypto.randomBytes(18).toString('base64url');
+  try {
+    await pool.query(`INSERT INTO broadcast_applications (id, ticket, kind, nm, company, ph, email, address, message, categories, salt, pin_hash)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, [crypto.randomUUID(), ticket, kind, nm, company, ph, email, address, message, categories, salt, pinHash]);
+  } catch (e) { if (e.code === '23505') throw new HttpError(409, 'already_pending'); throw e; }
+  return { ticket };
+}
+async function addApplicationDoc(ticket, req, url, ip) {
+  if (!/^[A-Za-z0-9_-]{20,40}$/.test(ticket)) throw new HttpError(404, 'not_found');
+  if (blocked('appdoc:' + ip, 40)) throw new HttpError(429, 'too_many');
+  const buf = await readRaw(req, PROOF_MAX);
+  count('appdoc:' + ip, 3600000);
+  if (!buf.length) bad('file');
+  const mime = sniffFile(buf);
+  if (!mime || mime === 'image/gif') throw new HttpError(415, 'bad_file');
+  const label = APP_DOC_LABELS.includes(url.searchParams.get('label')) ? url.searchParams.get('label') : 'other';
+  return tx(async c => {
+    const a = (await c.query('SELECT id, status FROM broadcast_applications WHERE ticket = $1 FOR UPDATE', [ticket])).rows[0];
+    if (!a) throw new HttpError(404, 'not_found');
+    if (a.status !== 'pending') throw new HttpError(409, 'closed');
+    const n = (await c.query('SELECT count(*)::int AS n FROM broadcast_application_docs WHERE application_id = $1', [a.id])).rows[0].n;
+    if (n >= APP_DOCS_MAX) throw new HttpError(429, 'too_many_docs');
+    const id = crypto.randomBytes(15).toString('base64url');
+    await c.query('INSERT INTO broadcast_application_docs (id, application_id, label, mime, size, data) VALUES ($1,$2,$3,$4,$5,$6)', [id, a.id, label, mime, buf.length, buf]);
+    return { id, label, mime, size: buf.length, n: n + 1 };
+  });
+}
+async function applicationStatus(ticket) {
+  if (!/^[A-Za-z0-9_-]{20,40}$/.test(ticket)) throw new HttpError(404, 'not_found');
+  const a = (await pool.query('SELECT a.status, a.reject_reason, a.nm, a.ph, (SELECT count(*)::int FROM broadcast_application_docs d WHERE d.application_id = a.id) AS docs FROM broadcast_applications a WHERE a.ticket = $1', [ticket])).rows[0];
+  if (!a) throw new HttpError(404, 'not_found');
+  return { status: a.status, reason: a.status === 'rejected' ? a.reject_reason : null, nm: a.nm, ph: a.ph, docs: a.docs };
+}
+async function trackApplication(b, ip) {       // follow a request with the phone number and the PIN chosen at registration
+  const ph = String(b && b.ph || '').replace(/[ ()-]/g, ''), pin = String(b && b.pin || '');
+  if (!/^\+?[0-9]{8,20}$/.test(ph) || !/^[0-9]{6,8}$/.test(pin)) throw new HttpError(401, 'track_bad');
+  const kIp = 'track-ip:' + ip, kPh = 'track-ph:' + ph;
+  if (blocked(kIp, 15) || blocked(kPh, 8)) throw new HttpError(429, 'too_many');
+  // a decided request no longer holds the PIN: an accepted one is checked against the account created from it
+  const rows = (await pool.query(`SELECT a.ticket, a.status, a.reject_reason, a.nm, a.ph, COALESCE(d.salt, a.salt) AS salt, COALESCE(d.pin_hash, a.pin_hash) AS pin_hash,
+      (SELECT count(*)::int FROM broadcast_application_docs x WHERE x.application_id = a.id) AS docs
+    FROM broadcast_applications a LEFT JOIN drivers d ON d.id = a.driver_id
+    WHERE regexp_replace(a.ph, '[ ()-]', '', 'g') = $1 ORDER BY a.created_at DESC LIMIT 5`, [ph])).rows;
+  for (const a of rows) {
+    if (!a.salt || !a.pin_hash) continue;
+    if (sameSecret(await hashPin(pin, a.salt), a.pin_hash))
+      return { status: a.status, reason: a.status === 'rejected' ? a.reject_reason : null, nm: a.nm, ph: a.ph, docs: a.docs, ticket: a.status === 'pending' ? a.ticket : null };
+  }
+  if (!rows.length) await hashPin(pin, DUMMY_SALT);      // same cost whether the number exists or not
+  count(kIp, 900000); count(kPh, 900000);
+  throw new HttpError(401, 'track_bad');
+}
+async function listApplications(q) {
+  const st = q.get('status');
+  const { rows } = await pool.query(`SELECT ${APP_COLS},
+      COALESCE((SELECT json_agg(json_build_object('id', d.id, 'label', d.label, 'mime', d.mime, 'size', d.size) ORDER BY d.created_at) FROM broadcast_application_docs d WHERE d.application_id = a.id), '[]'::json) AS docs
+    FROM broadcast_applications a WHERE ($1::text IS NULL OR a.status = $1) ORDER BY (a.status = 'pending') DESC, a.created_at DESC LIMIT 300`, [['pending', 'approved', 'rejected'].includes(st) ? st : null]);
+  return rows.map(a => ({ id: a.id, kind: a.kind, nm: a.nm, company: a.company, ph: a.ph, email: a.email, address: a.address, message: a.message,
+    categories: a.categories || [], status: a.status, rejectReason: a.reject_reason, reviewedBy: a.reviewed_by, reviewedAt: a.reviewed_at, driverId: a.driver_id, createdAt: a.created_at, docs: a.docs }));
+}
+async function approveApplication(id, b, who) {
+  if (!UUID.test(id)) throw new HttpError(404, 'not_found');
+  if (b.verified !== true) bad('verified');                     // the administrator confirms the documents were checked
+  const station = await stationRef(b.stationId, 'stationId');
+  return tx(async c => {
+    const a = (await c.query('SELECT * FROM broadcast_applications WHERE id = $1 FOR UPDATE', [id.toLowerCase()])).rows[0];
+    if (!a) throw new HttpError(404, 'not_found');
+    if (a.status !== 'pending') throw new HttpError(409, 'already_decided');
+    if (!(await c.query('SELECT 1 FROM broadcast_application_docs WHERE application_id = $1 LIMIT 1', [a.id])).rowCount) throw new HttpError(409, 'no_documents');
+    const wanted = Array.isArray(b.categories) ? b.categories : a.categories;
+    if (!Array.isArray(wanted) || !wanted.length || !wanted.every(x => typeof x === 'string' && UUID.test(x))) bad('categories');
+    const cats = [...new Set(wanted.map(x => x.toLowerCase()))];
+    if ((await c.query('SELECT count(*)::int AS n FROM broadcast_categories WHERE id = ANY($1::uuid[])', [cats])).rows[0].n !== cats.length) bad('categories');
+    const did = crypto.randomUUID();
+    try {
+      await c.query('INSERT INTO drivers (id, nm, ph, active, salt, pin_hash, created_at, station_id, is_broadcast) VALUES ($1,$2,$3,true,$4,$5,now(),$6,true)', [did, a.nm, a.ph, a.salt, a.pin_hash, station]);
+    } catch (e) { if (e.code === '23505') throw new HttpError(409, 'duplicate_phone'); throw e; }
+    for (const cid of cats) await c.query('INSERT INTO driver_categories (driver_id, category_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [did, cid]);
+    await c.query("UPDATE broadcast_applications SET status = 'approved', reviewed_by = $2, reviewed_at = now(), driver_id = $3, categories = $4, salt = NULL, pin_hash = NULL, reject_reason = NULL WHERE id = $1", [a.id, who.username, did, cats]);
+    return { id: a.id, status: 'approved', driverId: did };
+  });
+}
+async function rejectApplication(id, b, who) {
+  if (!UUID.test(id)) throw new HttpError(404, 'not_found');
+  const reason = b.reason == null || b.reason === '' ? null : str(b.reason, 1, 300, 'reason');
+  const { rowCount } = await pool.query("UPDATE broadcast_applications SET status = 'rejected', reviewed_by = $2, reviewed_at = now(), reject_reason = $3 WHERE id = $1 AND status = 'pending'", [id.toLowerCase(), who.username, reason]);
+  if (!rowCount) {
+    const known = (await pool.query('SELECT 1 FROM broadcast_applications WHERE id = $1', [id.toLowerCase()])).rowCount;
+    throw new HttpError(known ? 409 : 404, known ? 'already_decided' : 'not_found');
+  }
+  return { id, status: 'rejected' };
+}
+
 async function patchDriver(id, b, who) {
   if (!UUID.test(id)) throw new HttpError(404, 'not_found');
   const want = {};
@@ -1410,6 +1569,14 @@ async function api(req, res, url) {
     if (!s) throw new HttpError(404, 'not_found');
     return send(res, 200, subPublic(s));
   }
+  if (m === 'GET' && p === '/api/applications/options') {            // categories the applicant can ask to join
+    return send(res, 200, (await pool.query('SELECT id, nm, kind FROM broadcast_categories ORDER BY ord, nm')).rows);
+  }
+  if (m === 'GET' && p === '/api/join/config') return send(res, 200, await getJoinPage());   // the two activity cards of the Join page
+  if (m === 'POST' && p === '/api/applications') return send(res, 201, await createApplication(await readBody(req), ip));
+  if (m === 'POST' && p === '/api/applications/track') return send(res, 200, await trackApplication(await readBody(req), ip));
+  if (m === 'GET' && p === '/api/applications/status') return send(res, 200, await applicationStatus(url.searchParams.get('ticket') || ''));
+  if (m === 'POST' && (g = p.match(/^\/api\/applications\/([A-Za-z0-9_-]{20,40})\/documents$/))) return send(res, 201, await addApplicationDoc(g[1], req, url, ip));
   if (m === 'POST' && p === '/api/subscribers/lookup') return send(res, 200, await lookupSubscriber(await readBody(req), ip));
   if (m === 'POST' && p === '/api/requests') return send(res, 201, await createRequest(await readBody(req), ip));
   const image = m === 'GET' && p.match(/^\/api\/company\/image\/(banner|customer)$/);
@@ -1633,6 +1800,24 @@ async function api(req, res, url) {
       const { rows } = await pool.query(`SELECT ${REQ_COLS}, ${REQ_HISTORY} ${REQ_FROM} WHERE r.subscriber_id = $1 ORDER BY r.seq DESC`, [s.id]);
       return send(res, 200, { ...subObj(s), requests: rows.map(reqObj) });
     }
+    if (p === '/api/admin/broadcast-applications' || p.startsWith('/api/admin/broadcast-applications/')) {   // join requests: general administrators only
+      globalOnly(who);
+      if (m === 'GET' && p === '/api/admin/broadcast-applications') return send(res, 200, await listApplications(url.searchParams));
+      if (m === 'GET' && (g = p.match(/^\/api\/admin\/broadcast-applications\/([0-9a-fA-F-]{36})\/documents\/([A-Za-z0-9_-]{10,40})$/))) {
+        const f = (await pool.query('SELECT mime, data FROM broadcast_application_docs WHERE id = $2 AND application_id = $1', [g[1].toLowerCase(), g[2]])).rows[0];
+        if (!f) throw new HttpError(404, 'not_found');
+        res.writeHead(200, { 'Content-Type': f.mime, 'Content-Length': f.data.length, 'Cache-Control': 'no-store', 'Content-Disposition': 'inline', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'" });
+        res.end(f.data); return;
+      }
+      if (m === 'PATCH' && (g = p.match(/^\/api\/admin\/broadcast-applications\/([0-9a-fA-F-]{36})\/approve$/))) return send(res, 200, await approveApplication(g[1], await readBody(req), who));
+      if (m === 'PATCH' && (g = p.match(/^\/api\/admin\/broadcast-applications\/([0-9a-fA-F-]{36})\/reject$/))) return send(res, 200, await rejectApplication(g[1], await readBody(req), who));
+      if (m === 'DELETE' && (g = p.match(/^\/api\/admin\/broadcast-applications\/([0-9a-fA-F-]{36})$/))) {
+        const { rowCount } = await pool.query("DELETE FROM broadcast_applications WHERE id = $1 AND status <> 'pending'", [g[1].toLowerCase()]);
+        if (!rowCount) throw new HttpError(409, 'still_pending');
+        return send(res, 200, { ok: true });
+      }
+      throw new HttpError(404, 'not_found');
+    }
     if (m === 'GET' && p === '/api/admin/broadcast-drivers') {
       const { rows } = await pool.query(
         `SELECT d.*, st.nm AS station_nm,
@@ -1712,6 +1897,15 @@ async function api(req, res, url) {
     if (m === 'PUT' && p === '/api/admin/company') {
       globalOnly(who);
       return send(res, 200, await saveCompany(await readBody(req)));
+    }
+    if (p === '/api/admin/join-page') {      // Join page cards: general administrators only
+      globalOnly(who);
+      if (m === 'GET') return send(res, 200, await getJoinPage());
+      if (m === 'PUT') {
+        let body; try { body = JSON.parse((await readRaw(req, 600000)).toString('utf8')); } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(400, 'bad_json'); }
+        return send(res, 200, await saveJoinPage(body));
+      }
+      throw new HttpError(405, 'method');
     }
     if (m === 'GET' && p === '/api/admin/pricing') {
       const { rows } = await pool.query('SELECT id, vt, subscriber, days, amount FROM pricing ORDER BY vt, subscriber DESC, days');
