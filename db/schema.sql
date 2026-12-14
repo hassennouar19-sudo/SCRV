@@ -426,3 +426,37 @@ CREATE TABLE IF NOT EXISTS broadcast_replies (
 UPDATE request_offers o SET status = 'expired', decided_at = now(), decided_by = 'system'
   FROM drivers d, requests r, broadcast_categories bc
  WHERE o.status = 'pending' AND d.id = o.driver_id AND d.is_broadcast AND r.id = o.request_id AND bc.id = r.broadcast_category_id AND bc.kind = 'service';
+
+-- v2.14.21: public "join our team" requests from Broadcast intervenants / services, reviewed by an administrator
+CREATE TABLE IF NOT EXISTS broadcast_applications (
+  id            uuid PRIMARY KEY,
+  ticket        text NOT NULL UNIQUE,            -- lets the applicant follow the decision, never shown to the admin
+  kind          text NOT NULL CHECK (kind IN ('intervention','service')),
+  nm            text NOT NULL,
+  company       text,
+  ph            text NOT NULL,
+  email         text,
+  address       text,
+  message       text,
+  categories    uuid[] NOT NULL DEFAULT '{}',    -- specialities asked for (the admin may change them when approving)
+  salt          text,                            -- the PIN chosen by the applicant, hashed; cleared once the request is decided
+  pin_hash      text,
+  status        text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+  reject_reason text,
+  reviewed_by   text,
+  reviewed_at   timestamptz,
+  driver_id     uuid REFERENCES drivers(id) ON DELETE SET NULL,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS broadcast_applications_pending_ph ON broadcast_applications (ph) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS broadcast_applications_status_idx ON broadcast_applications (status, created_at DESC);
+CREATE TABLE IF NOT EXISTS broadcast_application_docs (
+  id             text PRIMARY KEY,
+  application_id uuid NOT NULL REFERENCES broadcast_applications(id) ON DELETE CASCADE,
+  label          text NOT NULL DEFAULT 'other',
+  mime           text NOT NULL,
+  size           integer NOT NULL,
+  data           bytea NOT NULL,
+  created_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS broadcast_application_docs_app_idx ON broadcast_application_docs (application_id);
