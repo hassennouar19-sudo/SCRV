@@ -1,6 +1,6 @@
 {
   "name": "scrv-backend",
-  "version": "2.12.0",
+  "version": "2.14.20",
   "description": "S.C.R.V driver app backend (requests + subscribers + drivers, PostgreSQL)",
   "main": "server.js",
   "scripts": {

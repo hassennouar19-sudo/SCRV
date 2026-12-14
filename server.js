@@ -27,7 +27,7 @@ const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replac
 const PAY = payments.load();          // online card payment provider (see payments.js)
 // version of this server program; the admin and intervenant pages compare it with their own and warn when the server
 // was not restarted after an update (the pages are read from disk at each visit, the program only when it starts)
-const APP_VERSION = '2.12';
+const APP_VERSION = '2.14.20';
 const FB_MAX = 10;                    // feedback scale 1..FB_MAX (database accepts up to 10)
 
 /* ---- Business rules (the server is the source of truth for prices) ---- */
@@ -39,9 +39,25 @@ const PACKS = {
   f3d: { amount: 250, days: 1 }, f3w: { amount: 1250, days: 7 }, f3m: { amount: 5000, days: 30 }
 };
 // Old packs (d1, d2, d3, d7, m1) can no longer be bought; subscribers who have one keep it (breakdown service only).
-const formulaOf = pack => (/^f[123][dwm]$/.test(pack || '') ? Number(pack[1]) : pack ? 1 : null);
-const INTERVENTION_FEE = 2000;
-const VEHICLES = ['car', 'suv', 'van', 'truck'];
+const formulaOf = pack => (/^f\d+[dwm]$/.test(pack || '') ? Number((pack.match(/^f(\d+)/)||[])[1]) : pack ? 1 : null);
+const INTERVENTION_FEE = 2000;        // fallback if pricing table has no match
+const VEHICLES = ['car', 'suv', 'van', 'truck', 'bus'];
+
+// Load non-subscriber intervention fee from pricing table (falls back to INTERVENTION_FEE)
+async function getInterventionFee(vt, fault) {
+  // New customer requests use car/suv/van/truck. Keep compatibility with older
+  // databases whose truck row was stored under the legacy key 'camion'.
+  const { rows: specific } = await pool.query(
+    'SELECT amount FROM non_subscriber_fault_pricing WHERE vt=$1 AND fault=$2', [vt, fault]
+  );
+  if (specific.length) return Number(specific[0].amount);
+  const keys = vt === 'truck' ? ['truck', 'camion'] : [vt];
+  const { rows } = await pool.query(
+    'SELECT amount FROM pricing WHERE vt = ANY($1::text[]) AND subscriber = false AND days = 1 ORDER BY CASE WHEN vt = $2 THEN 0 ELSE 1 END LIMIT 1',
+    [keys, vt]
+  );
+  return rows.length ? Number(rows[0].amount) : INTERVENTION_FEE;
+}
 const FAULTS = ['flat', 'batt', 'fuel', 'mech', 'elec', 'tow', 'other'];
 const SUB_PM = ['baridi', 'dahabia', 'cib'];
 const REQ_PM = ['cash', ...SUB_PM];
@@ -51,11 +67,53 @@ const PAY_STATUS = ['pending', 'paid', 'failed'];
 const PROOF_PM = ['baridi', 'dahabia', 'cib'];
 const PROOF_MAX = 6 * 1024 * 1024, PROOF_PER_ITEM = 5;
 // account details shown to the customer (set them in .env)
+// company details (report header and footer, terms of use): edited in the admin panel; .env gives the starting values
+const COMPANY_MAX = { tagline: 120, nameAr: 120, address: 200, phone: 60, email: 100, rc: 60, nif: 60 };
+const COMPANY_ENV = { address: process.env.COMPANY_ADDRESS || '', phone: process.env.COMPANY_PHONE || '', email: process.env.COMPANY_EMAIL || '' };
+let branding = { at: null, value: {} };   // images are reloaded only after a new upload
+async function getBranding() {
+  const row = (await pool.query("SELECT updated_at::text AS at FROM app_settings WHERE key = 'company_branding'")).rows[0];
+  if (row && row.at !== branding.at)
+    branding = { at: row.at, value: (await pool.query("SELECT value FROM app_settings WHERE key = 'company_branding'")).rows[0].value };
+  return row ? branding.value : {};
+}
+async function getCompany() {
+  const row = (await pool.query("SELECT value FROM app_settings WHERE key = 'company'")).rows[0];
+  const brand = await getBranding();
+  return { ...COMPANY_ENV, ...(row ? row.value : {}), ...brand };
+}
+// the customer page polls /api/config every few seconds: send it short image addresses, not the image data
+const CUSTOMER_IMAGES = { banner: 'bannerCustomer', customer: 'logoCustomer' };
+async function publicCompany() {
+  const company = await getCompany();
+  for (const [kind, key] of Object.entries(CUSTOMER_IMAGES))
+    if (company[key]) company[key] = `/api/company/image/${kind}?v=${crypto.createHash('sha1').update(company[key]).digest('hex').slice(0, 12)}`;
+  return company;
+}
+async function saveCompanyLogo(kind, data) {
+  if (!['banner','customer','driver','pdf'].includes(kind) || typeof data !== 'string' || data.length > (kind === 'banner' ? 4200000 : 1400000)) throw new HttpError(400, 'invalid_logo');
+  const match = data.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) throw new HttpError(400, 'invalid_logo');
+  const bytes = Buffer.from(match[2], 'base64'), mime = sniffFile(bytes);
+  const allowed = ['image/png','image/jpeg','image/webp', ...(CUSTOMER_IMAGES[kind] ? ['image/gif'] : [])];   // GIF: customer page only
+  if (!allowed.includes(mime) || bytes.length > (kind === 'banner' ? 3 : 1) * 1024 * 1024) throw new HttpError(400, 'invalid_logo');
+  const key = { banner: 'bannerCustomer', customer: 'logoCustomer', driver: 'logoDriver', pdf: 'logoPdf' }[kind];
+  const row = (await pool.query("SELECT value FROM app_settings WHERE key = 'company_branding'")).rows[0];
+  const value = { ...(row ? row.value : {}), [key]: data };
+  await pool.query("INSERT INTO app_settings (key, value) VALUES ('company_branding', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()", [JSON.stringify(value)]);
+  return { kind, saved: true };
+}
+async function saveCompany(b) {
+  const value = Object.fromEntries(Object.entries(COMPANY_MAX).map(([k, max]) => [k, String(b[k] == null ? '' : b[k]).trim().slice(0, max)]));
+  await pool.query("INSERT INTO app_settings (key, value) VALUES ('company', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()", [JSON.stringify(value)]);
+  return value;
+}
 const BANK = { holder: process.env.PAY_HOLDER || '', ccp: process.env.PAY_CCP || '', rip: process.env.PAY_RIP || '', rib: process.env.PAY_RIB || '' };
 function sniffFile(b) {      // trust the content, not the name or the header the browser sent
   if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
   if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
   if (b.length > 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  if (b.length > 6 && /^GIF8[79]a$/.test(b.toString('latin1', 0, 6))) return 'image/gif';
   if (b.length > 5 && b.toString('latin1', 0, 5) === '%PDF-') return 'application/pdf';
   return null;
 }
@@ -205,11 +263,18 @@ function subObj(s) {
 const REQ_FROM = `FROM requests r LEFT JOIN drivers d ON d.id = r.driver_id LEFT JOIN subscribers sb ON sb.id = r.subscriber_id
   LEFT JOIN stations st ON st.id = r.station_id`;
 const REQ_COLS = `r.*, d.nm AS driver_name, d.ph AS driver_ph, sb.pack AS sub_pack, ${LAST_PROOF('request_id', 'r.id')} AS proof,
-  st.nm AS st_nm, st.lat AS st_lat, st.lng AS st_lng, st.place AS st_place, st.ph AS st_ph, st.available AS st_available`;
+  st.nm AS st_nm, st.lat AS st_lat, st.lng AS st_lng, st.place AS st_place, st.ph AS st_ph, st.available AS st_available,
+  (SELECT bc.nm FROM broadcast_categories bc WHERE bc.id = r.broadcast_category_id) AS broadcast_cat_nm,
+  (SELECT bc.kind FROM broadcast_categories bc WHERE bc.id = r.broadcast_category_id) AS broadcast_cat_kind,
+  (SELECT COALESCE(json_agg(json_build_object('id',br.id,'driverId',br.driver_id,'name',bd.nm,'ph',bd.ph,'available',br.available,'note',br.note,'hasPhoto',br.photo IS NOT NULL,'at',br.updated_at) ORDER BY br.available DESC, br.updated_at), '[]'::json)
+     FROM broadcast_replies br JOIN drivers bd ON bd.id = br.driver_id WHERE br.request_id = r.id) AS broadcast_replies,
+  (SELECT count(*)::int FROM job_completion_proofs jp WHERE jp.request_id = r.id) AS completion_proof_count,
+  (SELECT jp.note FROM job_completion_proofs jp WHERE jp.request_id = r.id AND jp.note IS NOT NULL ORDER BY jp.created_at DESC LIMIT 1) AS completion_note,
+  (SELECT COALESCE(json_agg(json_build_object('id',jp.id,'mime',jp.mime,'createdAt',jp.created_at,'status',jp.status,'note',jp.note,'reviewNote',jp.review_note,'reviewedAt',jp.reviewed_at,'reviewedBy',jp.reviewed_by) ORDER BY jp.created_at), '[]'::json) FROM job_completion_proofs jp WHERE jp.request_id = r.id) AS completion_proofs`;
 const REQ_HISTORY = `COALESCE((SELECT json_agg(json_strip_nulls(json_build_object('status', h.status, 'at', h.at, 'by', h.by, 'note', h.note)) ORDER BY h.id)
   FROM request_history h WHERE h.request_id = r.id), '[]'::json) AS history`;
 // pending proposals of intervenants for a request (admin view), with the record of each intervenant
-const REQ_OFFERS = `COALESCE((SELECT json_agg(json_build_object('id', o.id, 'driverId', o.driver_id, 'driverName', od.nm, 'at', o.created_at,
+const REQ_OFFERS = `COALESCE((SELECT json_agg(json_build_object('id', o.id, 'driverId', o.driver_id, 'driverName', od.nm, 'isBroadcast', od.is_broadcast, 'at', o.created_at,
     'stats', json_build_object(
       'initiatives', (SELECT count(*)::int FROM request_offers x WHERE x.driver_id = o.driver_id AND x.status <> 'withdrawn'),
       'accepted',    (SELECT count(*)::int FROM request_offers x WHERE x.driver_id = o.driver_id AND x.status = 'accepted'),
@@ -226,7 +291,11 @@ function reqObj(r) {
     createdAt: r.created_at, updatedAt: r.updated_at,
     feedback: r.fb_at ? { rating: r.fb_rating, comment: r.fb_comment, at: r.fb_at } : null,
     station: r.station_id ? { id: r.station_id, nm: r.st_nm, lat: r.st_lat, lng: r.st_lng, place: r.st_place, ph: r.st_ph, available: r.st_available } : null,
-    cancelReason: r.cancel_reason || null, acceptedAt: r.accepted_at || null, proof: r.proof || null
+    cancelReason: r.cancel_reason || null, acceptedAt: r.accepted_at || null, proof: r.proof || null,
+    broadcastCategoryId: r.broadcast_category_id || null, broadcastCatNm: r.broadcast_cat_nm || null,
+    broadcastService: r.broadcast_cat_kind === 'service', broadcastNote: r.broadcast_note || null,
+    broadcastAt: r.broadcast_at || null, broadcastReplies: r.broadcast_replies || [],
+    completionProofCount: Number(r.completion_proof_count || 0), completionNote: r.completion_note || null, completionProofs: r.completion_proofs || []
   };
   if (r.ph_count !== undefined) Object.assign(o, { phKey: r.ph_key, plKey: r.pl_key, phCount: r.ph_count, plCount: r.pl_count });
   if (r.history) o.history = r.history.map(h => ({ ...h, at: new Date(h.at).toISOString() }));
@@ -235,10 +304,12 @@ function reqObj(r) {
 }
 function driverView(r, mine) {
   const st = r.station && { nm: r.station.nm, place: r.station.place, lat: r.station.lat, lng: r.station.lng, ph: r.station.ph };
-  const base = { id: r.id, ref: r.ref, status: r.status, fault: r.fault, etaMin: r.etaMin, location: r.location, vt: r.payer.vt, createdAt: r.createdAt, updatedAt: r.updatedAt, station: st, mine, acceptedAt: r.acceptedAt };
+  const base = { id: r.id, ref: r.ref, status: r.status, fault: r.fault, etaMin: r.etaMin, location: r.location, vt: r.payer.vt, createdAt: r.createdAt, updatedAt: r.updatedAt, station: st, mine, acceptedAt: r.acceptedAt,
+    broadcast: r.broadcastCategoryId ? { nm: r.broadcastCatNm, note: r.broadcastNote, service: r.broadcastService } : null };
   if (!mine) return base;
   return { ...base, nm: r.payer.nm, ph: r.payer.ph, pl: r.payer.pl, subscriber: r.payer.type === 'subscriber', formula: r.payer.formula || null, note: r.note,
-    payment: r.payment && { method: r.payment.method, amount: r.payment.amount, status: r.payment.status }, cancelReason: r.cancelReason, acceptedAt: r.acceptedAt };
+    payment: r.payment && { method: r.payment.method, amount: r.payment.amount, status: r.payment.status }, cancelReason: r.cancelReason, acceptedAt: r.acceptedAt,
+    completionProofs: r.completionProofs || [], completionNote: r.completionNote || null };
 }
 async function loadRequest(c, id) {
   const { rows } = await c.query(`SELECT ${REQ_COLS}, ${REQ_HISTORY}, ${REQ_OFFERS} ${REQ_FROM} WHERE r.id = $1`, [id]);
@@ -249,10 +320,21 @@ async function lockRequest(c, where, key) {
   if (!r) throw new HttpError(404, 'not_found');
   return r;
 }
+// Who may take a request: no broadcast = company intervenants only; intervention broadcast = members of the category only;
+// service broadcast (spare parts, tyres…) = members of the category AND company intervenants. Returns an error code or null.
+async function eligibility(c, d, categoryId) {
+  if (!categoryId) return d.is_broadcast ? 'broadcast_only' : null;
+  if (d.is_broadcast) {
+    const m = (await c.query('SELECT bc.kind FROM driver_categories dc JOIN broadcast_categories bc ON bc.id = dc.category_id WHERE dc.driver_id = $1 AND dc.category_id = $2', [d.id, categoryId])).rows[0];
+    return !m ? 'speciality_mismatch' : m.kind === 'service' ? 'reply_only' : null;   // services answer, they never take the job
+  }
+  const cat = (await c.query('SELECT kind FROM broadcast_categories WHERE id = $1', [categoryId])).rows[0];
+  return cat && cat.kind === 'service' ? null : 'broadcast_only';
+}
 async function writeRequest(c, r, events, by, now, note) {
   await c.query(`UPDATE requests SET status = $2, eta_min = $3, note = $4, driver_id = $5, pay_status = $6, updated_at = $7,
-      station_id = $8, cancel_reason = $9, accepted_at = $10 WHERE id = $1`,
-    [r.id, r.status, r.eta_min, r.note, r.driver_id, r.pay_status, now, r.station_id || null, r.cancel_reason || null, r.accepted_at || null]);
+      station_id = $8, cancel_reason = $9, accepted_at = $10, broadcast_category_id = $11, broadcast_note = $12, broadcast_at = $13 WHERE id = $1`,
+    [r.id, r.status, r.eta_min, r.note, r.driver_id, r.pay_status, now, r.station_id || null, r.cancel_reason || null, r.accepted_at || null, r.broadcast_category_id || null, r.broadcast_note || null, r.broadcast_at || null]);
   for (const st of events) await c.query('INSERT INTO request_history (request_id, status, at, by, note) VALUES ($1, $2, $3, $4, $5)',
     [r.id, st, now, by, note || null]);
 }
@@ -286,8 +368,10 @@ async function decideOffer(id, b, who) {
       await c.query("UPDATE request_offers SET status = 'refused', decided_at = $2, decided_by = $3, note = $4 WHERE id = $1", [id, now, by, note]);
     } else {
       if (r.status !== 'new' || r.driver_id) throw new HttpError(409, 'closed');            // somebody else got it in the meantime
-      const d = (await c.query('SELECT id, active, station_id FROM drivers WHERE id = $1', [o.driver_id])).rows[0];
+      const d = (await c.query('SELECT id, active, station_id, is_broadcast FROM drivers WHERE id = $1', [o.driver_id])).rows[0];
       if (!d || !d.active) throw new HttpError(409, 'driver_inactive');
+      const no = await eligibility(c, d, r.broadcast_category_id);
+      if (no) throw new HttpError(403, no);
       if (S && d.station_id !== S) throw new HttpError(409, 'other_station');
       if (!r.station_id && (d.station_id || S)) r.station_id = d.station_id || S;
       r.driver_id = d.id; r.status = 'assigned'; r.eta_min = null;
@@ -302,8 +386,11 @@ async function decideOffer(id, b, who) {
 
 function send(res, status, obj) {
   const body = JSON.stringify(obj);
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-SCRV-Version': APP_VERSION });
-  res.end(body);
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-SCRV-Version': APP_VERSION };
+  const zip = body.length > 2048 && /\bgzip\b/.test((res.req && res.req.headers['accept-encoding']) || '');
+  if (zip) { headers['Content-Encoding'] = 'gzip'; headers.Vary = 'Accept-Encoding'; }
+  res.writeHead(status, headers);
+  res.end(zip ? require('zlib').gzipSync(body, { level: 1 }) : body);
 }
 function readRaw(req, limit = 32768) {
   return new Promise((ok, no) => {
@@ -325,7 +412,7 @@ async function readBody(req) {
    Sessions are signed with their own key, so a driver session can never open the admin panel. */
 const signAdmin = payload => crypto.createHmac('sha256', SESSION_SECRET + ':admin').update(payload).digest('base64url');
 const sameSecret = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
-const ROOT = { id: null, username: 'admin', nm: 'Administrateur principal', master: true, stationId: null, stationNm: null };
+const ROOT = { id: null, username: 'admin', nm: 'Administrateur principal', master: true, permissions: null, stationId: null, stationNm: null };
 const rootKey = () => crypto.createHash('sha256').update(ADMIN_TOKEN).digest('hex').slice(0, 12); // changing ADMIN_TOKEN ends main-account sessions
 function adminToken(a) {
   const p = Buffer.from(JSON.stringify(a.id ? { a: a.id, v: a.token_version || 0, e: Date.now() + SESSION_MS } : { a: 'root', k: rootKey(), e: Date.now() + SESSION_MS })).toString('base64url');
@@ -342,10 +429,10 @@ async function authAdmin(req) {
   if (typeof j.a !== 'string' || !UUID.test(j.a)) return null;
   const a = (await pool.query('SELECT a.*, s.nm AS station_nm FROM admins a LEFT JOIN stations s ON s.id = a.station_id WHERE a.id = $1', [j.a])).rows[0];
   if (!a || !a.active || a.token_version !== j.v) return null;
-  return { id: a.id, username: a.username, nm: a.nm, master: false, stationId: a.station_id || null, stationNm: a.station_nm || null };
+  return { id: a.id, username: a.username, nm: a.nm, master: false, permissions: a.permissions && Object.keys(a.permissions).length ? a.permissions : ALL_PERMISSIONS, stationId: a.station_id || null, stationNm: a.station_nm || null };
 }
-const pubAdmin = a => ({ id: a.id, username: a.username, nm: a.nm, active: a.active, stationId: a.station_id || null, createdAt: a.created_at, lastLoginAt: a.last_login_at });
-const meOf = w => ({ username: w.username, nm: w.nm, master: w.master, station: w.stationId ? { id: w.stationId, nm: w.stationNm } : null });
+const pubAdmin = a => ({ id: a.id, username: a.username, nm: a.nm, active: a.active, permissions: a.permissions && Object.keys(a.permissions).length ? a.permissions : ALL_PERMISSIONS, stationId: a.station_id || null, createdAt: a.created_at, lastLoginAt: a.last_login_at });
+const meOf = w => ({ username: w.username, nm: w.nm, master: w.master, permissions: w.permissions || null, station: w.stationId ? { id: w.stationId, nm: w.stationNm } : null });
 // an account attached to a station only sees that station; these parts stay with the general administrators
 const globalOnly = who => { if (who.stationId) throw new HttpError(403, 'global_only'); };
 async function stationRef(v, field) {           // null = no station / all stations
@@ -358,6 +445,29 @@ async function stationRef(v, field) {           // null = no station / all stati
 // requests an account can see: its station's, plus new requests not yet taken by a station
 const SEES = (alias, n) => `($${n}::uuid IS NULL OR ${alias}.station_id = $${n} OR (${alias}.station_id IS NULL AND ${alias}.status = 'new'))`;
 function newPassword(v) { if (typeof v !== 'string' || v.length < 8 || v.length > 100) bad('password'); return v; }
+const PERM_KEYS=['view','create','edit','delete','approve','export','manage'];
+const ALL_PERMISSIONS=Object.fromEntries(['ov','req','sub','drv','sta','fb','pay','co','pri','bcast','acc'].map(m=>[m,Object.fromEntries(PERM_KEYS.map(a=>[a,true]))]));
+function cleanPermissions(v){
+  if(v==null)return {};
+  if(typeof v!=='object'||Array.isArray(v))bad('permissions');
+  const out={}; for(const [m,acts] of Object.entries(v)){
+    if(!/^(ov|req|sub|drv|sta|fb|pay|co|pri|bcast|acc)$/.test(m)||!acts||typeof acts!=='object'||Array.isArray(acts))bad('permissions');
+    out[m]={}; for(const [a,on] of Object.entries(acts)){if(!PERM_KEYS.includes(a)||typeof on!=='boolean')bad('permissions');out[m][a]=on;}
+  } return out;
+}
+function enforceAdminPermission(who,method,path){
+  if(who.master||path==='/api/admin/me')return;
+  const seg=path.replace(/^\/api\/admin\/?/,'').split('/')[0];
+  const map={requests:'req',history:'req',proofs:'req','completion-proofs':'req','broadcast-replies':'req',subscribers:'sub',drivers:'drv','broadcast-drivers':'bcast','broadcast-categories':'bcast',stations:'sta',feedback:'fb',payments:'pay',company:'co',pricing:'pri','non-subscriber-fault-pricing':'pri','subscription-packs':'pri','subscription-formulas':'pri',admins:'acc',export:'req',overview:'ov'};
+  const mod=map[seg]; if(!mod)return;
+  if(mod==='co'||mod==='pri')globalOnly(who);
+  let action=method==='GET'?'view':method==='POST'?'create':(method==='PATCH'||method==='PUT')?'edit':method==='DELETE'?'delete':'view';
+  if(/\/(verify|approve)(\/|$)/.test(path))action='approve';
+  if(path.includes('/export/'))action='export';
+  const p=who.permissions||{}; if(!(p[mod]&&p[mod].view===true))throw new HttpError(403,'permission_denied');
+  if(action!=='view'&&!(p[mod]&&p[mod][action]===true)&&!(p[mod]&&p[mod].manage===true))throw new HttpError(403,'permission_denied');
+}
+
 async function adminLogin(b, ip) {
   const user = String(b.username || '').trim().toLowerCase().slice(0, 40), pass = typeof b.password === 'string' ? b.password : '';
   const kIp = 'alogin-ip:' + ip, kPair = 'alogin-pair:' + user + '|' + ip;
@@ -369,7 +479,7 @@ async function adminLogin(b, ip) {
     const hash = await hashPin(pass.slice(0, 100) || '-', a ? a.salt : DUMMY_SALT);   // same cost whether the user exists or not
     if (a && a.active && sameSecret(hash, a.pass_hash)) {
       const st = a.station_id ? (await pool.query('SELECT nm FROM stations WHERE id = $1', [a.station_id])).rows[0] : null;
-      who = { id: a.id, username: a.username, nm: a.nm, master: false, token_version: a.token_version, stationId: a.station_id || null, stationNm: st ? st.nm : null };
+      who = { id: a.id, username: a.username, nm: a.nm, master: false, permissions: a.permissions && Object.keys(a.permissions).length ? a.permissions : ALL_PERMISSIONS, token_version: a.token_version, stationId: a.station_id || null, stationNm: st ? st.nm : null };
       await pool.query('UPDATE admins SET last_login_at = now() WHERE id = $1', [a.id]);
     }
   }
@@ -381,10 +491,10 @@ async function createAdmin(b) {
   const username = str(b.username, 3, 30, 'username').toLowerCase();
   if (!/^[a-z0-9._-]{3,30}$/.test(username) || username === 'admin') bad('username');
   const nm = str(b.nm, 2, 80, 'nm'), salt = crypto.randomBytes(16).toString('hex');
-  const hash = await hashPin(newPassword(b.password), salt), station = await stationRef(b.stationId, 'stationId');
+  const hash = await hashPin(newPassword(b.password), salt), station = await stationRef(b.stationId, 'stationId'), permissions=cleanPermissions(b.permissions);
   try {
-    const { rows } = await pool.query('INSERT INTO admins (id, username, nm, salt, pass_hash, station_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',
-      [crypto.randomUUID(), username, nm, salt, hash, station]);
+    const { rows } = await pool.query('INSERT INTO admins (id, username, nm, salt, pass_hash, station_id, permissions) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *',
+      [crypto.randomUUID(), username, nm, salt, hash, station, JSON.stringify(permissions)]);
     return pubAdmin(rows[0]);
   } catch (e) { if (e.code === '23505') throw new HttpError(409, 'duplicate_username'); throw e; }
 }
@@ -392,7 +502,7 @@ async function patchAdmin(id, b) {
   if (!UUID.test(id)) throw new HttpError(404, 'not_found');
   const a = (await pool.query('SELECT * FROM admins WHERE id = $1', [id])).rows[0];
   if (!a) throw new HttpError(404, 'not_found');
-  let { nm, salt, pass_hash: hash, active, station_id: station } = a, logout = false;
+  let { nm, salt, pass_hash: hash, active, station_id: station } = a, logout = false; let permissions=a.permissions||{}; if('permissions' in b)permissions=cleanPermissions(b.permissions);
   let username = a.username;
   if ('username' in b) {
     username = str(b.username, 3, 30, 'username').toLowerCase();
@@ -403,8 +513,8 @@ async function patchAdmin(id, b) {
   if ('password' in b) { salt = crypto.randomBytes(16).toString('hex'); hash = await hashPin(newPassword(b.password), salt); logout = true; }
   if ('active' in b) { if (typeof b.active !== 'boolean') bad('active'); if (!b.active && active) logout = true; active = b.active; }
   try {
-    const { rows } = await pool.query('UPDATE admins SET nm = $2, salt = $3, pass_hash = $4, active = $5, token_version = token_version + $6, station_id = $7, username = $8, updated_at = now() WHERE id = $1 RETURNING *',
-      [id, nm, salt, hash, active, logout ? 1 : 0, station, username]);
+    const { rows } = await pool.query('UPDATE admins SET nm = $2, salt = $3, pass_hash = $4, active = $5, token_version = token_version + $6, station_id = $7, username = $8, permissions = $9::jsonb, updated_at = now() WHERE id = $1 RETURNING *',
+      [id, nm, salt, hash, active, logout ? 1 : 0, station, username, JSON.stringify(permissions)]);
     return pubAdmin(rows[0]);
   } catch (e) { if (e.code === '23505') throw new HttpError(409, 'duplicate_username'); throw e; }
 }
@@ -413,7 +523,11 @@ async function patchAdmin(id, b) {
 async function createSubscriber(b) {
   const nm = str(b.nm, 2, 80, 'nm'), ph = phone(b.ph), pl = str(b.pl, 3, 20, 'pl');
   const vt = oneOf(b.vt, VEHICLES, 'vt'), pm = oneOf(b.pm, SUB_PM, 'pm');
-  const pack = PACKS[b.pack]; if (!pack) bad('pack');
+  const packMatch = /^f(\d+)([dwm])$/.exec(b.pack || ''); if (!packMatch) bad('pack');
+  const formula = Number(packMatch[1]), days = ({d:1,w:7,m:30})[packMatch[2]];
+  const formulaRow = (await pool.query('SELECT id FROM subscription_formulas WHERE id=$1 AND active=true',[formula])).rows[0]; if(!formulaRow) bad('pack');
+  const packRow = (await pool.query('SELECT amount FROM subscription_pack_pricing WHERE formula=$1 AND vt=$2 AND days=$3', [formula, vt, days])).rows[0];
+  const pack = packRow ? { amount: Number(packRow.amount), days } : null; if (!pack) bad('pack');
   const cs = consent(b.consent);
   const now = new Date();
   // card + online payment: the subscription becomes active only when the gateway confirms the payment
@@ -473,8 +587,10 @@ async function createRequest(b, ip) {
     p = { type: 'subscriber', subscriberId: sub.id, code: sub.code, nm: sub.nm, ph: sub.ph, pl: sub.pl, vt: sub.vt, consent: null, pm: null, amount: null, payStatus: null };
   } else {
     const pm = oneOf(b.pm, REQ_PM, 'pm');
-    p = { type: 'guest', subscriberId: null, code: null, nm: str(b.nm, 2, 80, 'nm'), ph: phone(b.ph), pl: str(b.pl, 3, 20, 'pl'), vt: oneOf(b.vt, VEHICLES, 'vt'),
-      consent: consent(b.consent), pm, amount: INTERVENTION_FEE, payStatus: 'pending' };
+    const guestVt = oneOf(b.vt, VEHICLES, 'vt');
+    const guestFee = await getInterventionFee(guestVt, fault);
+    p = { type: 'guest', subscriberId: null, code: null, nm: str(b.nm, 2, 80, 'nm'), ph: phone(b.ph), pl: str(b.pl, 3, 20, 'pl'), vt: guestVt,
+      consent: consent(b.consent), pm, amount: guestFee, payStatus: 'pending' };
   }
   const stationsAll = lat === null ? [] : (await pool.query('SELECT id, lat, lng, available FROM stations')).rows;
   if (HIGHWAY_MAX_KM > 0 && lat !== null && kmToCorridor({ lat, lng }, stationsAll) > HIGHWAY_MAX_KM) throw new HttpError(422, 'off_road');   // before anything is saved or paid
@@ -521,13 +637,19 @@ async function patchRequest(key, b, who) {
     else if (typeof b.stationId === 'string' && UUID.test(b.stationId)) want.stationId = b.stationId.toLowerCase();
     else bad('stationId');
   }
+  if ('broadcastCategoryId' in b) {
+    if (b.broadcastCategoryId === null || b.broadcastCategoryId === '') want.broadcastCategoryId = null;
+    else if (typeof b.broadcastCategoryId === 'string' && UUID.test(b.broadcastCategoryId)) want.broadcastCategoryId = b.broadcastCategoryId.toLowerCase();
+    else bad('broadcastCategoryId');
+  }
+  if ('broadcastNote' in b) want.broadcastNote = b.broadcastNote == null ? '' : str(b.broadcastNote, 0, 300, 'broadcastNote');
   const S = who && who.stationId ? who.stationId : null;
   if (S && want.stationId !== undefined && want.stationId !== null && want.stationId !== S) throw new HttpError(403, 'other_station');
   return tx(async c => {
     const r = await lockRequest(c, 'id = $1 OR ref = $1', key);
     if (S && !(r.station_id === S || (r.station_id === null && r.status === 'new'))) throw new HttpError(404, 'not_found');
     if (S && r.station_id === null) r.station_id = S;   // a station account that handles a new request takes it for its station
-    const now = new Date(), events = [];
+    const now = new Date(), events = [], wasStatus = r.status;
     const move = st => { if (st !== r.status) { r.status = st; events.push(st); } };
     if ('driverId' in want && want.driverId !== r.driver_id) {
       if (!OPEN.includes(r.status)) throw new HttpError(409, 'closed');
@@ -535,8 +657,11 @@ async function patchRequest(key, b, who) {
       if (want.driverId === null) {
         r.driver_id = null; r.eta_min = null; move('new'); // back to the pool, so drivers can see and claim it again
       } else {
-        const d = (await c.query('SELECT id, active, station_id FROM drivers WHERE id = $1', [want.driverId])).rows[0];
+        const d = (await c.query('SELECT id, active, station_id, is_broadcast FROM drivers WHERE id = $1', [want.driverId])).rows[0];
         if (!d || !d.active || (S && d.station_id !== S)) bad('driverId');
+        const categoryId = ('broadcastCategoryId' in want) ? want.broadcastCategoryId : r.broadcast_category_id;
+        const no = await eligibility(c, d, categoryId);
+        if (no) throw new HttpError(403, no);
         if (!r.station_id && d.station_id && !('stationId' in want)) r.station_id = d.station_id;   // the intervenant's station takes the job
         const reassigned = r.driver_id !== null;
         r.driver_id = d.id;
@@ -561,7 +686,22 @@ async function patchRequest(key, b, who) {
     if ('etaMin' in want) r.eta_min = want.etaMin;
     if ('pay' in want && r.pay_method) r.pay_status = want.pay;
     if ('note' in want) r.note = want.note;
+    let sent = null;
+    const newCat = 'broadcastCategoryId' in want && want.broadcastCategoryId !== r.broadcast_category_id;
+    if (newCat || 'broadcastNote' in want) {
+      if (!OPEN.includes(wasStatus) || !OPEN.includes(r.status)) throw new HttpError(409, 'closed');   // a closed case can no longer be broadcast
+      if ('broadcastCategoryId' in want) r.broadcast_category_id = want.broadcastCategoryId;
+      r.broadcast_note = r.broadcast_category_id ? (want.broadcastNote || null) : null;
+      r.broadcast_at = r.broadcast_category_id ? now : null;
+      if (r.broadcast_category_id) {
+        const cat = (await c.query('SELECT nm FROM broadcast_categories WHERE id = $1', [r.broadcast_category_id])).rows[0];
+        if (!cat) bad('broadcastCategoryId');
+        sent = '📣 ' + cat.nm + (r.broadcast_note ? ' : ' + r.broadcast_note : '');
+      }
+    }
     await writeRequest(c, r, events, 'admin:' + (who ? who.username : 'admin'), now);
+    if (sent) await c.query('INSERT INTO request_history (request_id, status, at, by, note) VALUES ($1, $2, $3, $4, $5)',
+      [r.id, r.status, now, 'admin:' + (who ? who.username : 'admin'), sent]);
     await settleOffers(c, r, 'admin:' + (who ? who.username : 'admin'), now);   // assigned by hand: the matching proposal counts as accepted
     return loadRequest(c, r.id);
   });
@@ -612,6 +752,22 @@ async function createDriver(b, who) {
     return pubDriver(rows[0]);
   } catch (e) { if (e.code === '23505') throw new HttpError(409, 'duplicate_phone'); throw e; }
 }
+async function createBroadcastDriver(b, who) {
+  const cats = Array.isArray(b.categories) ? b.categories : [];
+  if (!cats.length) bad('categories');
+  for (const cid of cats) {
+    if (!UUID.test(cid)) bad('categories');
+    const exists = (await pool.query('SELECT 1 FROM broadcast_categories WHERE id = $1', [cid])).rowCount;
+    if (!exists) bad('categories');
+  }
+  // Station accounts are always bound to their own station; only the main administrator can choose another station.
+  const station = who && who.stationId ? who.stationId : await stationRef(b.stationId, 'stationId');
+  const d = await createDriver({ ...b, stationId: station }, null);
+  await pool.query('UPDATE drivers SET is_broadcast = true WHERE id = $1', [d.id]);
+  for (const cid of cats) await pool.query('INSERT INTO driver_categories (driver_id, category_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [d.id, cid]);
+  const st = station ? (await pool.query('SELECT nm FROM stations WHERE id=$1', [station])).rows[0] : null;
+  return { ...d, stationNm: st ? st.nm : null };
+}
 async function patchDriver(id, b, who) {
   if (!UUID.test(id)) throw new HttpError(404, 'not_found');
   const want = {};
@@ -620,6 +776,7 @@ async function patchDriver(id, b, who) {
   if ('ph' in b) want.ph = phone(b.ph);
   if ('pin' in b) Object.assign(want, await pinFields(newPin(b.pin)));
   if ('active' in b) { if (typeof b.active !== 'boolean') bad('active'); want.active = b.active; }
+  const wantCats = Array.isArray(b.categories) ? b.categories : null;
   try {
     return await tx(async c => {
       const d = (await c.query('SELECT * FROM drivers WHERE id = $1 FOR UPDATE', [id])).rows[0];
@@ -633,9 +790,61 @@ async function patchDriver(id, b, who) {
       if ('pinHash' in want || want.active === true) { // admin reset = unlock the login limiter for this phone
         for (const k of hits.keys()) if (k === 'dlogin-ph:' + d.ph || k.startsWith('dlogin-pair:' + d.ph + '|')) hits.delete(k);
       }
+      // broadcast categories
+      if (wantCats) {
+        await c.query('DELETE FROM driver_categories WHERE driver_id = $1', [id]);
+        for (const cid of wantCats) {
+          if (UUID.test(cid)) await c.query('INSERT INTO driver_categories (driver_id, category_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [id, cid]);
+        }
+      }
       return pubDriver(rows[0]);
     });
   } catch (e) { if (e.code === '23505') throw new HttpError(409, 'duplicate_phone'); throw e; }
+}
+
+async function addCompletionProof(d, id, req, url) {
+  const mime = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  if (!['image/jpeg','image/png','image/webp','application/pdf'].includes(mime)) throw new HttpError(415, 'proof_type');
+  const buf = await readRaw(req, 6 * 1024 * 1024);
+  if (!buf.length) throw new HttpError(400, 'proof_empty');
+  return tx(async c => {
+    const r = await lockRequest(c, 'id = $1', id);
+    if (r.driver_id !== d.id || !['arrived','done'].includes(r.status)) throw new HttpError(403, 'not_yours');
+    const latest = (await c.query('SELECT status FROM job_completion_proofs WHERE request_id=$1 AND driver_id=$2 ORDER BY created_at DESC LIMIT 1', [id,d.id])).rows[0];
+    const pendingCount = (await c.query("SELECT count(*)::int AS n FROM job_completion_proofs WHERE request_id=$1 AND driver_id=$2 AND status='new'", [id,d.id])).rows[0].n;
+    if (r.status === 'done' && pendingCount === 0 && (!latest || latest.status !== 'refused')) throw new HttpError(409, 'proof_not_rejected');
+    if (pendingCount >= 5) throw new HttpError(429, 'too_many_proofs');
+    const note = String(url.searchParams.get('note') || '').trim().slice(0,1000) || null;
+    const n = (await c.query('SELECT count(*)::int AS n FROM job_completion_proofs WHERE request_id=$1 AND driver_id=$2', [id,d.id])).rows[0].n;
+    const pid = crypto.randomUUID();
+    await c.query('INSERT INTO job_completion_proofs (id, request_id, driver_id, mime, size, data, note) VALUES ($1,$2,$3,$4,$5,$6,$7)', [pid,id,d.id,mime,buf.length,buf,note]);
+    if (note && n === 0) await c.query("INSERT INTO request_history (request_id,status,at,by,note) VALUES ($1,$2,now(),$3,$4)", [id,r.status,'driver:'+d.nm,'Note de fin d’intervention: '+note]);
+    return { id:pid, count:n+1, note };
+  });
+}
+
+async function addBroadcastReply(d, id, req, url) {
+  const available = url.searchParams.get('available');
+  if (!['0', '1'].includes(available)) bad('available');
+  const note = String(url.searchParams.get('note') || '').trim().slice(0, 300) || null;
+  const buf = await readRaw(req, 6 * 1024 * 1024);
+  const mime = buf.length ? sniffFile(buf) : null;
+  if (buf.length && !['image/jpeg', 'image/png', 'image/webp'].includes(mime)) throw new HttpError(415, 'bad_file');
+  return tx(async c => {
+    const r = await lockRequest(c, 'id = $1', id);
+    if (!d.is_broadcast || !r.broadcast_category_id || (await eligibility(c, d, r.broadcast_category_id)) !== 'reply_only') throw new HttpError(403, 'speciality_mismatch');
+    if (!OPEN.includes(r.status)) throw new HttpError(409, 'closed');
+    const now = new Date();
+    // a corrected answer without a new picture keeps the previous one, but not one taken for an older message
+    await c.query(`INSERT INTO broadcast_replies (request_id, driver_id, available, note, mime, photo, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7)
+      ON CONFLICT (request_id, driver_id) DO UPDATE SET available = $3, note = $4, updated_at = $7,
+        mime  = CASE WHEN $6::bytea IS NOT NULL THEN $5 WHEN $3 AND broadcast_replies.updated_at >= $8 THEN broadcast_replies.mime END,
+        photo = CASE WHEN $6::bytea IS NOT NULL THEN $6 WHEN $3 AND broadcast_replies.updated_at >= $8 THEN broadcast_replies.photo END`,
+      [r.id, d.id, available === '1', note, mime, buf.length ? buf : null, now, r.broadcast_at || new Date(0)]);
+    await c.query('INSERT INTO request_history (request_id, status, at, by, note) VALUES ($1,$2,$3,$4,$5)',
+      [r.id, r.status, now, 'broadcast:' + d.nm, '📣 ' + (available === '1' ? 'Disponible' : 'Non disponible') + (note ? ' : ' + note : '')]);
+    return { ok: true };
+  });
 }
 
 async function driverPatchRequest(d, id, b) {
@@ -662,7 +871,9 @@ async function driverPatchRequest(d, id, b) {
       } else if (r.driver_id !== d.id) {
         if (r.driver_id) throw new HttpError(409, 'already_taken');
         if (r.status !== 'new') throw new HttpError(409, 'closed');
-        if (d.station_id && r.station_id !== d.station_id) throw new HttpError(409, 'already_taken');   // not his station's job
+        const no = await eligibility(c, d, r.broadcast_category_id);
+        if (no) throw new HttpError(403, no);
+        if (!d.is_broadcast && d.station_id && r.station_id !== d.station_id) throw new HttpError(409, 'already_taken');   // not his station's job
         if (o && o.status === 'refused') throw new HttpError(409, 'offer_refused');           // the admin already said no for this request
         if (!o || o.status !== 'pending') {
           const n = (await c.query(`SELECT count(*)::int AS n FROM request_offers o JOIN requests q ON q.id = o.request_id
@@ -685,6 +896,10 @@ async function driverPatchRequest(d, id, b) {
       if (r.status === 'cancelled') throw new HttpError(409, 'closed');
       // an assigned mission must be accepted before it moves on
       if (st !== undefined && st !== r.status && st !== 'cancelled' && r.status === 'assigned' && !r.accepted_at) throw new HttpError(409, 'accept_first');
+      if (st === 'done' && r.status !== 'done') {
+        const proofCount = (await c.query('SELECT count(*)::int AS n FROM job_completion_proofs WHERE request_id = $1 AND driver_id = $2', [r.id, d.id])).rows[0].n;
+        if (!proofCount) throw new HttpError(409, 'completion_proof_required');
+      }
       if (st !== undefined && st !== r.status) {
         if (!driverCanMove(r.status, st)) throw new HttpError(409, 'bad_transition');
         r.status = st; events.push(st);
@@ -706,7 +921,7 @@ async function addProof(kind, key, req, ip) {
   count('proof:' + ip, 3600000);
   if (!buf.length) bad('file');
   const mime = sniffFile(buf);
-  if (!mime) throw new HttpError(415, 'bad_file');             // photo (JPEG, PNG, WebP) or PDF only
+  if (!mime || mime === 'image/gif') throw new HttpError(415, 'bad_file');             // photo (JPEG, PNG, WebP) or PDF only
   return tx(async c => {
     const col = kind === 'request' ? 'request_id' : 'subscriber_id';
     const t = kind === 'request'
@@ -748,6 +963,20 @@ async function listProofs(q, who) {
       JOIN subscribers s ON s.id = p.subscriber_id WHERE s.code = $1 ORDER BY p.created_at DESC`, [String(q.get('subscriberCode')).toUpperCase()])).rows;
   } else bad('requestId');
   return rows.map(proofMeta);
+}
+async function reviewCompletionProof(id, b, who) {
+  const status = oneOf(b.status, ['accepted','refused'], 'status');
+  const note = b.note == null || b.note === '' ? null : str(b.note, 1, 500, 'note');
+  return tx(async c => {
+    const p = (await c.query(`SELECT jp.*, r.station_id FROM job_completion_proofs jp JOIN requests r ON r.id=jp.request_id WHERE jp.id=$1 FOR UPDATE OF jp`, [id])).rows[0];
+    if (!p) throw new HttpError(404, 'not_found');
+    if (who.stationId && p.station_id !== who.stationId) throw new HttpError(404, 'not_found');
+    await c.query("UPDATE job_completion_proofs SET status=$2, review_note=$3, reviewed_at=now(), reviewed_by=$4 WHERE request_id=$1 AND status='new'", [p.request_id,status,note,who.username]);
+    await c.query('UPDATE requests SET updated_at=now() WHERE id=$1', [p.request_id]);
+    await c.query("INSERT INTO request_history (request_id,status,at,by,note) VALUES ($1,$2,now(),$3,$4)",
+      [p.request_id, 'done', 'admin:'+who.username, (status==='accepted'?'Evidence accepted':'Evidence rejected')+(note?': '+note:'')]);
+    return {id,status,reviewNote:note};
+  });
 }
 async function proofFile(id, who) {
   const p = (await pool.query('SELECT * FROM payment_proofs WHERE id = $1', [id])).rows[0];
@@ -1080,7 +1309,7 @@ button{width:100%;border:0;border-radius:12px;padding:14px;font-size:16px;font-w
 const STEPS = ['assigned', 'enroute', 'arrived', 'done'];
 const RANK = { new: 0, assigned: 1, enroute: 2, arrived: 3, done: 4 };
 function stepTimes(history, createdAt) {
-  const h = (history || []).map(x => ({ status: x.status, at: new Date(x.at) })).filter(x => x.status in RANK);
+  const h = (history || []).filter(x => !String(x.note || '').startsWith('📣')).map(x => ({ status: x.status, at: new Date(x.at) })).filter(x => x.status in RANK);
   let s0 = 0;
   h.forEach((x, i) => { if (x.status === 'new') s0 = i; });
   const cyc = h.slice(s0);
@@ -1183,8 +1412,20 @@ async function api(req, res, url) {
   }
   if (m === 'POST' && p === '/api/subscribers/lookup') return send(res, 200, await lookupSubscriber(await readBody(req), ip));
   if (m === 'POST' && p === '/api/requests') return send(res, 201, await createRequest(await readBody(req), ip));
+  const image = m === 'GET' && p.match(/^\/api\/company\/image\/(banner|customer)$/);
+  if (image) {
+    const data = (await getCompany())[CUSTOMER_IMAGES[image[1]]];
+    if (!data) throw new HttpError(404, 'not_found');
+    const [head, b64] = data.split(','), bytes = Buffer.from(b64, 'base64');
+    res.writeHead(200, { 'Content-Type': head.slice(5, head.indexOf(';')), 'Content-Length': bytes.length, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' });
+    return res.end(bytes);
+  }
   if (m === 'GET' && p === '/api/config') {
-    return send(res, 200, { pay: { online: !!PAY.online, provider: PAY.name }, fbMax: FB_MAX, proofPm: PROOF_PM, bank: BANK, tiles: TILES });
+    const { rows: prRows } = await pool.query('SELECT vt, subscriber, days, amount FROM pricing ORDER BY vt, subscriber DESC, days');
+    const { rows: faultPriceRows } = await pool.query('SELECT vt, fault, amount, updated_at FROM non_subscriber_fault_pricing ORDER BY vt, fault');
+    const { rows: packRows } = await pool.query('SELECT formula, vt, days, amount FROM subscription_pack_pricing ORDER BY formula, vt, days');
+    const { rows: formulaRows } = await pool.query('SELECT id, name FROM subscription_formulas WHERE active=true ORDER BY id');
+    return send(res, 200, { formulas: formulaRows, pay: { online: !!PAY.online, provider: PAY.name }, fbMax: FB_MAX, proofPm: PROOF_PM, bank: BANK, tiles: TILES, pricing: prRows, faultPricing: faultPriceRows, packs: packRows, company: await publicCompany() });
   }
   if (m === 'GET' && p === '/api/stations/nearby') {   // the customer's map: nearest available stations with distance and time
     if (count('near:' + ip, 60000) > 20) throw new HttpError(429, 'too_many');
@@ -1250,21 +1491,34 @@ async function api(req, res, url) {
   }
   if (p.startsWith('/api/driver/')) {
     const d = await authDriver(req);
+    if (m === 'POST' && (g = p.match(/^\/api\/driver\/requests\/([A-Za-z0-9_-]{10,40})\/completion-proof$/))) return send(res, 201, await addCompletionProof(d, g[1], req, url));
     if (m === 'GET' && p === '/api/driver/requests') {
       const { rows } = await pool.query(
         `SELECT ${REQ_COLS}, (SELECT o.status FROM request_offers o WHERE o.request_id = r.id AND o.driver_id = $1) AS my_offer ${REQ_FROM}
          WHERE (r.driver_id = $1 AND (r.status = ANY($2) OR r.updated_at >= ${TODAY_SQL(3)}))
-            OR (r.driver_id IS NULL AND r.status = 'new' AND ($4::uuid IS NULL OR r.station_id = $4))
-         ORDER BY r.seq DESC`, [d.id, OPEN, APP_TZ, d.station_id || null]);
+            OR (NOT $5::boolean AND (r.broadcast_category_id IS NULL OR EXISTS (SELECT 1 FROM broadcast_categories bc WHERE bc.id = r.broadcast_category_id AND bc.kind = 'service')) AND r.driver_id IS NULL AND r.status = 'new' AND ($4::uuid IS NULL OR r.station_id = $4))
+            OR ($5::boolean AND r.broadcast_category_id IS NOT NULL
+                AND ((r.driver_id IS NULL AND r.status = 'new') OR (r.status = ANY($2) AND EXISTS (SELECT 1 FROM broadcast_categories bk WHERE bk.id = r.broadcast_category_id AND bk.kind = 'service')))
+                AND EXISTS (SELECT 1 FROM driver_categories dc WHERE dc.driver_id = $1 AND dc.category_id = r.broadcast_category_id))
+         ORDER BY r.seq DESC`, [d.id, OPEN, APP_TZ, d.station_id || null, !!d.is_broadcast]);
       const st = d.station_id ? (await pool.query('SELECT nm, place FROM stations WHERE id = $1', [d.station_id])).rows[0] : null;
+      const categories = d.is_broadcast ? (await pool.query(`SELECT bc.nm, bc.kind FROM driver_categories dc JOIN broadcast_categories bc ON bc.id = dc.category_id WHERE dc.driver_id = $1 ORDER BY bc.ord, bc.nm`, [d.id])).rows : [];
+      const mineReplies = new Map((await pool.query('SELECT request_id, available, note, photo IS NOT NULL AS has_photo, updated_at FROM broadcast_replies WHERE driver_id = $1', [d.id])).rows.map(x => [x.request_id, x]));
       // his record: every proposal is an initiative (refused ones too); only a withdrawn proposal does not count
       const rec = (await pool.query(`SELECT (count(*) FILTER (WHERE status <> 'withdrawn'))::int AS initiatives, (count(*) FILTER (WHERE status = 'accepted'))::int AS accepted,
           (count(*) FILTER (WHERE status = 'refused'))::int AS refused,
           (SELECT count(*)::int FROM requests q WHERE q.driver_id = $1 AND q.status = 'done') AS done
         FROM request_offers WHERE driver_id = $1`, [d.id])).rows[0];
-      return send(res, 200, { driver: { ...pubDriver(d), station: st || null }, stats: rec,
-        requests: rows.map(row => { const r = reqObj(row); return { ...driverView(r, r.driverId === d.id), offer: row.my_offer || null }; }) });
+      return send(res, 200, { driver: { ...pubDriver(d), isBroadcast: !!d.is_broadcast, categories: categories.map(x => x.nm), serviceOnly: categories.length > 0 && categories.every(x => x.kind === 'service'), station: st || null }, stats: rec,
+        requests: rows.map(row => {
+          const r = reqObj(row);
+          if (!(d.is_broadcast && r.broadcastService && r.driverId !== d.id)) return { ...driverView(r, r.driverId === d.id), offer: row.my_offer || null };
+          const x = mineReplies.get(r.id);   // a service only needs the vehicle and the question: no customer position
+          return { ...driverView(r, false), location: null, replyOnly: true, askedAt: r.broadcastAt,
+            reply: x ? { available: x.available, note: x.note, hasPhoto: x.has_photo, outdated: !!r.broadcastAt && x.updated_at < new Date(r.broadcastAt) } : null };
+        }) });
     }
+    if (m === 'POST' && (g = p.match(/^\/api\/driver\/requests\/([A-Za-z0-9_-]{10,40})\/reply$/))) return send(res, 201, await addBroadcastReply(d, g[1], req, url));
     if (m === 'PATCH' && (g = p.match(/^\/api\/driver\/requests\/([A-Za-z0-9_-]{10,40})$/))) return send(res, 200, await driverPatchRequest(d, g[1], await readBody(req)));
     throw new HttpError(404, 'not_found');
   }
@@ -1274,7 +1528,14 @@ async function api(req, res, url) {
     if (!who) { if (count('adminfail:' + ip, 600000) > 20) throw new HttpError(429, 'too_many'); throw new HttpError(401, 'unauthorized'); }
     if (m === 'GET' && p === '/api/admin/me') return send(res, 200, meOf(who));
     const S = who.stationId || null;
+    enforceAdminPermission(who,m,p);
     if (/^\/api\/admin\/(subscribers|payments|export\/subscribers\.csv)(\/|$)/.test(p)) globalOnly(who);
+    if (m === 'PATCH' && (g = p.match(/^\/api\/admin\/completion-proofs\/([A-Za-z0-9-]{16,40})$/))) return send(res, 200, await reviewCompletionProof(g[1], await readBody(req), who));
+    if (m === 'GET' && (g = p.match(/^\/api\/admin\/completion-proofs\/([A-Za-z0-9-]{16,40})$/))) {
+      const q = await pool.query('SELECT jp.mime,jp.data,r.station_id FROM job_completion_proofs jp JOIN requests r ON r.id=jp.request_id WHERE jp.id=$1',[g[1]]);
+      const f=q.rows[0]; if(!f || (S && f.station_id!==S)) throw new HttpError(404,'not_found');
+      res.writeHead(200,{'Content-Type':f.mime,'Content-Length':f.data.length,'Cache-Control':'no-store','Content-Disposition':'inline'});res.end(f.data);return;
+    }
     if (p === '/api/admin/admins' || p.startsWith('/api/admin/admins/')) {           // accounts: main account only
       if (!who.master) throw new HttpError(403, 'master_only');
       if (m === 'GET' && p === '/api/admin/admins') return send(res, 200, (await pool.query('SELECT * FROM admins ORDER BY created_at')).rows.map(pubAdmin));
@@ -1316,6 +1577,12 @@ async function api(req, res, url) {
          ORDER BY r.seq DESC LIMIT $3`, [st, q, lim, S]);
       return send(res, 200, rows.map(reqObj));
     }
+    if (m === 'GET' && (g = p.match(/^\/api\/admin\/broadcast-replies\/([0-9a-fA-F-]{36})\/photo$/))) {
+      const f = (await pool.query(`SELECT br.mime, br.photo FROM broadcast_replies br JOIN requests r ON r.id = br.request_id WHERE br.id = $1 AND ${SEES('r', 2)}`, [g[1].toLowerCase(), S])).rows[0];
+      if (!f || !f.photo) throw new HttpError(404, 'not_found');
+      res.writeHead(200, { 'Content-Type': f.mime, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(f.photo);
+    }
     if (m === 'GET' && p === '/api/admin/history') {                 // all requests of one person (phone) or one car (plate)
       const by = url.searchParams.get('by'), key = String(url.searchParams.get('key') || '').slice(0, 40);
       if (!['ph', 'pl'].includes(by) || !key) bad('by');
@@ -1326,14 +1593,14 @@ async function api(req, res, url) {
     if (m === 'GET' && p === '/api/admin/feedback') {                // feedback + time of every step
       const { rows } = await pool.query(
         `SELECT r.id, r.ref, r.status, r.fault, r.payer_type, r.payer_nm, r.payer_ph, r.payer_pl, r.payer_vt, r.created_at,
-                r.fb_rating, r.fb_comment, r.fb_at, d.nm AS driver_name, ${REQ_HISTORY}
-         FROM requests r LEFT JOIN drivers d ON d.id = r.driver_id
+                r.fb_rating, r.fb_comment, r.fb_at, r.broadcast_category_id, bc.nm AS broadcast_type, d.nm AS driver_name, ${REQ_HISTORY}
+         FROM requests r LEFT JOIN drivers d ON d.id = r.driver_id LEFT JOIN broadcast_categories bc ON bc.id = r.broadcast_category_id
          WHERE (r.fb_at IS NOT NULL OR r.status = 'done') AND ($1::uuid IS NULL OR r.station_id = $1)
          ORDER BY coalesce(r.fb_at, r.updated_at) DESC LIMIT 1000`, [S]);
       return send(res, 200, { fbMax: FB_MAX, rows: rows.map(r => {
         const t = stepTimes(r.history, r.created_at);
         return {
-          id: r.id, ref: r.ref, status: r.status, fault: r.fault, payerType: r.payer_type, nm: r.payer_nm, ph: r.payer_ph, pl: r.payer_pl, vt: r.payer_vt,
+          id: r.id, ref: r.ref, status: r.status, fault: r.fault, payerType: r.payer_type, nm: r.payer_nm, ph: r.payer_ph, pl: r.payer_pl, vt: r.payer_vt, isBroadcast: !!r.broadcast_category_id, broadcastType: r.broadcast_type || null,
           driverName: r.driver_name, createdAt: r.created_at, rating: r.fb_rating, comment: r.fb_comment, feedbackAt: r.fb_at,
           newAt: t.new, assignedAt: t.assigned, enrouteAt: t.enroute, arrivedAt: t.arrived, doneAt: t.done, skipped: t.skipped };
       }) });
@@ -1366,6 +1633,41 @@ async function api(req, res, url) {
       const { rows } = await pool.query(`SELECT ${REQ_COLS}, ${REQ_HISTORY} ${REQ_FROM} WHERE r.subscriber_id = $1 ORDER BY r.seq DESC`, [s.id]);
       return send(res, 200, { ...subObj(s), requests: rows.map(reqObj) });
     }
+    if (m === 'GET' && p === '/api/admin/broadcast-drivers') {
+      const { rows } = await pool.query(
+        `SELECT d.*, st.nm AS station_nm,
+                (SELECT count(*)::int FROM requests r WHERE r.driver_id = d.id AND r.status = ANY($1)) AS open_jobs,
+                (SELECT count(*)::int FROM requests r WHERE r.driver_id = d.id AND r.status = 'done') AS done_jobs,
+                (SELECT count(*)::int FROM request_offers o WHERE o.driver_id = d.id AND o.status <> 'withdrawn') AS initiatives,
+                (SELECT count(*)::int FROM request_offers o WHERE o.driver_id = d.id AND o.status = 'accepted') AS offers_accepted,
+                (SELECT count(*)::int FROM request_offers o WHERE o.driver_id = d.id AND o.status = 'refused') AS offers_refused
+         FROM drivers d LEFT JOIN stations st ON st.id=d.station_id
+         WHERE d.is_broadcast = true AND ($2::uuid IS NULL OR d.station_id = $2)
+         ORDER BY d.created_at DESC`, [OPEN, S]);
+      const { rows: dcRows } = await pool.query('SELECT dc.driver_id, dc.category_id FROM driver_categories dc');
+      const catMap = {}; for (const dc of dcRows) (catMap[dc.driver_id] = catMap[dc.driver_id] || []).push(dc.category_id);
+      return send(res, 200, rows.map(d => ({ ...pubDriver(d), stationNm: d.station_nm || null, openJobs: d.open_jobs, doneJobs: d.done_jobs, initiatives: d.initiatives, offersAccepted: d.offers_accepted, offersRefused: d.offers_refused, categories: catMap[d.id] || [] })));
+    }
+    if (m === 'POST' && p === '/api/admin/broadcast-drivers') return send(res, 201, await createBroadcastDriver(await readBody(req), who));
+    if (m === 'PATCH' && (g = p.match(/^\/api\/admin\/broadcast-drivers\/([0-9a-fA-F-]{36})$/))) {
+      const id = g[1].toLowerCase();
+      const existing = (await pool.query('SELECT station_id FROM drivers WHERE id=$1 AND is_broadcast=true', [id])).rows[0];
+      if (!existing || (S && existing.station_id !== S)) throw new HttpError(404, 'not_found');
+      const body = await readBody(req);
+      if (S && 'stationId' in body && body.stationId && body.stationId !== S) throw new HttpError(403, 'other_station');
+      if (S) delete body.stationId;
+      if ('categories' in body && (!Array.isArray(body.categories) || !body.categories.length)) bad('categories');
+      const result = await patchDriver(id, body, who);
+      await pool.query('UPDATE drivers SET is_broadcast = true WHERE id = $1', [id]);
+      const st = (await pool.query('SELECT nm FROM stations WHERE id=(SELECT station_id FROM drivers WHERE id=$1)', [id])).rows[0];
+      return send(res, 200, { ...result, stationNm: st ? st.nm : null });
+    }
+    if (m === 'DELETE' && (g = p.match(/^\/api\/admin\/broadcast-drivers\/([0-9a-fA-F-]{36})$/))) {
+      const id = g[1].toLowerCase();
+      const existing = (await pool.query('SELECT station_id FROM drivers WHERE id=$1 AND is_broadcast=true', [id])).rows[0];
+      if (!existing || (S && existing.station_id !== S)) throw new HttpError(404, 'not_found');
+      return send(res, 200, await deleteDriver(id, who));
+    }
     if (m === 'GET' && p === '/api/admin/drivers') {
       const { rows } = await pool.query(
         `SELECT d.*, (SELECT count(*)::int FROM requests r WHERE r.driver_id = d.id AND r.status = ANY($1)) AS open_jobs,
@@ -1373,11 +1675,138 @@ async function api(req, res, url) {
                      (SELECT count(*)::int FROM request_offers o WHERE o.driver_id = d.id AND o.status <> 'withdrawn') AS initiatives,
                      (SELECT count(*)::int FROM request_offers o WHERE o.driver_id = d.id AND o.status = 'accepted') AS offers_accepted,
                      (SELECT count(*)::int FROM request_offers o WHERE o.driver_id = d.id AND o.status = 'refused') AS offers_refused
-         FROM drivers d WHERE ($2::uuid IS NULL OR d.station_id = $2) ORDER BY d.created_at DESC`, [OPEN, S]);
-      return send(res, 200, rows.map(d => ({ ...pubDriver(d), openJobs: d.open_jobs, doneJobs: d.done_jobs, initiatives: d.initiatives, offersAccepted: d.offers_accepted, offersRefused: d.offers_refused })));
+         FROM drivers d WHERE d.is_broadcast = false AND ($2::uuid IS NULL OR d.station_id = $2) ORDER BY d.created_at DESC`, [OPEN, S]);
+      // attach broadcast categories per driver
+      const { rows: dcRows } = await pool.query('SELECT dc.driver_id, dc.category_id FROM driver_categories dc');
+      const catMap = {};
+      for (const dc of dcRows) { (catMap[dc.driver_id] = catMap[dc.driver_id] || []).push(dc.category_id); }
+      return send(res, 200, rows.map(d => ({ ...pubDriver(d), openJobs: d.open_jobs, doneJobs: d.done_jobs, initiatives: d.initiatives, offersAccepted: d.offers_accepted, offersRefused: d.offers_refused, categories: catMap[d.id] || [] })));
     }
     if (m === 'POST' && p === '/api/admin/drivers') return send(res, 201, await createDriver(await readBody(req), who));
     if (m === 'PATCH' && (g = p.match(/^\/api\/admin\/drivers\/([A-Za-z0-9-]+)$/))) return send(res, 200, await patchDriver(g[1], await readBody(req), who));
+    if (m === 'GET' && p === '/api/admin/non-subscriber-fault-pricing') {
+      const { rows } = await pool.query('SELECT vt, fault, amount, updated_at FROM non_subscriber_fault_pricing ORDER BY vt, fault');
+      return send(res, 200, rows);
+    }
+    if (m === 'PUT' && p === '/api/admin/non-subscriber-fault-pricing') {
+      globalOnly(who);
+      let items; try { items = JSON.parse((await readRaw(req)).toString('utf8')); } catch (_) { throw new HttpError(400, 'bad_json'); }
+      if (!Array.isArray(items) || !items.length) bad('body');
+      const vts = new Set(['car','suv','van','truck','bus']), faults = new Set(FAULTS), seen = new Set();
+      const clean = items.map(it => {
+        const amount = Number(it && it.amount), vt = String(it && it.vt || ''), fault = String(it && it.fault || '');
+        if (!vts.has(vt) || !faults.has(fault) || !Number.isSafeInteger(amount) || amount < 0 || amount > 100000000) bad('item');
+        const key = vt+'|'+fault; if (seen.has(key)) bad('duplicate_item'); seen.add(key); return [vt,fault,amount];
+      });
+      if (clean.length !== vts.size * faults.size) bad('incomplete_pricing');
+      await tx(async c => { for (const [vt,fault,amount] of clean) await c.query(
+        'INSERT INTO non_subscriber_fault_pricing(vt,fault,amount,updated_at) VALUES($1,$2,$3,now()) ON CONFLICT(vt,fault) DO UPDATE SET amount=EXCLUDED.amount,updated_at=now()', [vt,fault,amount]); });
+      const { rows } = await pool.query('SELECT vt, fault, amount, updated_at FROM non_subscriber_fault_pricing ORDER BY vt, fault');
+      return send(res, 200, rows);
+    }
+    if (m === 'POST' && p === '/api/admin/company/branding') {
+      globalOnly(who);
+      let body; try { body = JSON.parse((await readRaw(req, 4300000)).toString('utf8')); } catch (_) { throw new HttpError(400, 'bad_json'); }
+      return send(res, 200, await saveCompanyLogo(body.kind, body.data));
+    }
+    if (m === 'PUT' && p === '/api/admin/company') {
+      globalOnly(who);
+      return send(res, 200, await saveCompany(await readBody(req)));
+    }
+    if (m === 'GET' && p === '/api/admin/pricing') {
+      const { rows } = await pool.query('SELECT id, vt, subscriber, days, amount FROM pricing ORDER BY vt, subscriber DESC, days');
+      return send(res, 200, rows);
+    }
+    if (m === 'PUT' && p === '/api/admin/pricing') {
+      globalOnly(who);
+      // Pricing is intentionally sent as a JSON array; readBody() is for object payloads.
+      let items;
+      try { items = JSON.parse((await readRaw(req)).toString('utf8')); }
+      catch (e) { throw new HttpError(400, 'bad_json'); }
+      if (!Array.isArray(items) || !items.length) bad('body');
+      const allowedVts = new Set(['camion', 'truck', 'bus', 'car', 'suv', 'van']);
+      const seen = new Set();
+      const clean = items.map(it => {
+        const days = Number(it && it.days), amount = Number(it && it.amount);
+        if (!it || !allowedVts.has(it.vt) || typeof it.subscriber !== 'boolean' || !Number.isSafeInteger(days) || days < 1 || days > 3650 || !Number.isSafeInteger(amount) || amount < 0 || amount > 100000000) bad('item');
+        const key = `${it.vt}|${it.subscriber}|${days}`;
+        if (seen.has(key)) bad('duplicate_item');
+        seen.add(key);
+        return [it.vt, it.subscriber, days, amount];
+      });
+      // One transaction: a failed row cannot leave a partially updated price list.
+      await tx(async c => {
+        for (const [vt, subscriber, days, amount] of clean) {
+          await c.query('INSERT INTO pricing (vt, subscriber, days, amount) VALUES ($1,$2,$3,$4) ON CONFLICT (vt, subscriber, days) DO UPDATE SET amount = EXCLUDED.amount',
+            [vt, subscriber, days, amount]);
+        }
+      });
+      const { rows } = await pool.query('SELECT id, vt, subscriber, days, amount FROM pricing ORDER BY vt, subscriber DESC, days');
+      return send(res, 200, rows);
+    }
+    if (m === 'GET' && p === '/api/admin/subscription-packs') {
+      const { rows } = await pool.query('SELECT formula, vt, days, amount FROM subscription_pack_pricing ORDER BY formula, vt, days');
+      return send(res, 200, rows);
+    }
+    if (m === 'PUT' && p === '/api/admin/subscription-packs') {
+      globalOnly(who);
+      let items; try { items = JSON.parse((await readRaw(req)).toString('utf8')); } catch (_) { throw new HttpError(400, 'bad_json'); }
+      if (!Array.isArray(items) || !items.length) bad('body');
+      const seen = new Set();
+      const clean = items.map(it => {
+        const formula=Number(it&&it.formula), days=Number(it&&it.days), amount=Number(it&&it.amount), vt=String(it&&it.vt||'');
+        if (!Number.isSafeInteger(formula)||formula<1||!['car','suv','van','truck','bus'].includes(vt)||![1,7,30].includes(days)||!Number.isSafeInteger(amount)||amount<0||amount>100000000) bad('item');
+        const key=[formula,vt,days].join('|'); if(seen.has(key)) bad('duplicate_item'); seen.add(key); return [formula,vt,days,amount];
+      });
+      await tx(async c=>{ for(const [formula,vt,days,amount] of clean) await c.query('INSERT INTO subscription_pack_pricing (formula,vt,days,amount) VALUES ($1,$2,$3,$4) ON CONFLICT (formula,vt,days) DO UPDATE SET amount=EXCLUDED.amount',[formula,vt,days,amount]); });
+      const { rows }=await pool.query('SELECT formula,vt,days,amount FROM subscription_pack_pricing ORDER BY formula,vt,days'); return send(res,200,rows);
+    }
+    if (m === 'GET' && p === '/api/admin/subscription-formulas') {
+      const {rows}=await pool.query('SELECT id,name FROM subscription_formulas WHERE active=true ORDER BY id'); return send(res,200,rows);
+    }
+    if (m === 'POST' && p === '/api/admin/subscription-formulas') {
+      globalOnly(who); const b2=await readBody(req); const name=str(b2.name,3,120,'name');
+      const {rows}=await pool.query('INSERT INTO subscription_formulas(name) VALUES($1) RETURNING id,name',[name]);
+      const id=rows[0].id; await tx(async c=>{for(const vt of ['car','suv','van','truck','bus'])for(const days of [1,7,30])await c.query('INSERT INTO subscription_pack_pricing(formula,vt,days,amount) VALUES($1,$2,$3,0) ON CONFLICT DO NOTHING',[id,vt,days]);});
+      return send(res,201,rows[0]);
+    }
+    if (m === 'DELETE' && (g = p.match(/^\/api\/admin\/subscription-formulas\/(\d+)$/))) {
+      globalOnly(who); const id=Number(g[1]);
+      // Soft-delete: keep historical prices and existing subscriber records intact.
+      const {rowCount}=await pool.query('UPDATE subscription_formulas SET active=false WHERE id=$1 AND active=true',[id]);
+      if(!rowCount) throw new HttpError(404,'not_found');
+      return send(res,200,{ok:true,id});
+    }
+    // ---- Broadcast categories CRUD ----
+    if (m === 'GET' && p === '/api/admin/broadcast-categories') {
+      const { rows } = await pool.query('SELECT id, nm, ord, kind FROM broadcast_categories ORDER BY ord, nm');
+      return send(res, 200, rows);
+    }
+    if (m === 'POST' && p === '/api/admin/broadcast-categories') {
+      globalOnly(who);
+      const b2 = await readBody(req); const nm = str(b2.nm, 1, 100, 'nm');
+      const ord = typeof b2.ord === 'number' ? b2.ord : 0;
+      const kind = oneOf(b2.kind || 'intervention', ['intervention', 'service'], 'kind');
+      const { rows } = await pool.query('INSERT INTO broadcast_categories (id, nm, ord, kind) VALUES ($1,$2,$3,$4) RETURNING *', [crypto.randomUUID(), nm, ord, kind]);
+      return send(res, 201, rows[0]);
+    }
+    if (m === 'PATCH' && (g = p.match(/^\/api\/admin\/broadcast-categories\/([0-9a-fA-F-]{36})$/))) {
+      globalOnly(who);
+      const b2 = await readBody(req); const sets = [], vals = [g[1].toLowerCase()]; let n = 2;
+      if ('nm' in b2) { sets.push(`nm = $${n++}`); vals.push(str(b2.nm, 1, 100, 'nm')); }
+      if ('ord' in b2) { sets.push(`ord = $${n++}`); vals.push(Number(b2.ord) || 0); }
+      if ('kind' in b2) { sets.push(`kind = $${n++}`); vals.push(oneOf(b2.kind, ['intervention', 'service'], 'kind')); }
+      if (!sets.length) bad('body');
+      const { rows } = await pool.query(`UPDATE broadcast_categories SET ${sets.join(', ')} WHERE id = $1 RETURNING *`, vals);
+      if (!rows.length) throw new HttpError(404, 'not_found');
+      return send(res, 200, rows[0]);
+    }
+    if (m === 'DELETE' && (g = p.match(/^\/api\/admin\/broadcast-categories\/([0-9a-fA-F-]{36})$/))) {
+      globalOnly(who);
+      const { rowCount } = await pool.query('DELETE FROM broadcast_categories WHERE id = $1', [g[1].toLowerCase()]);
+      if (!rowCount) throw new HttpError(404, 'not_found');
+      return send(res, 200, { ok: true });
+    }
     if (m === 'GET' && p === '/api/admin/stats') return send(res, 200, await stats(S));
     if (m === 'GET' && p === '/api/admin/export/requests.csv') {
       const { rows } = await pool.query(`SELECT ${REQ_COLS} ${REQ_FROM} WHERE ($1::uuid IS NULL OR r.station_id = $1) ORDER BY r.seq`, [S]);
