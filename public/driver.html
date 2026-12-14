@@ -28,6 +28,9 @@ button,input,textarea{font:inherit;color:inherit}
 .brand .en{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--brand)}
 header{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .sp{margin-inline-start:auto}
+.identity{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:8px 11px;margin:0 0 9px;border:1px solid var(--line);border-radius:11px;background:var(--card);font-size:13px;font-weight:800}
+.identity .kind{background:var(--brand2);color:var(--brand);padding:3px 8px;border-radius:8px}
+.identity .detail{color:var(--ink)}
 .who{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);margin:0 0 12px;flex-wrap:wrap}
 .dot{display:inline-flex;align-items:center;gap:5px;font-weight:600}
 .dot::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--brand)}
@@ -120,7 +123,8 @@ textarea.inp{min-height:70px;resize:vertical;margin-top:8px}
       <div class="ctl sp"><select class="lng" aria-label="Language"></select><button class="thm" type="button" data-kt="theme">🌙</button>
       <button class="btn sm" id="out" type="button" data-k="quit"></button></div>
     </header>
-    <div class="who"><span>👷 <b id="who"></b></span><span class="stb hide" id="myst"></span><span class="stb hide" id="myrec"></span><span class="dot" id="net"></span><span id="upd"></span></div>
+    <div class="identity" id="identity" aria-label="Account type"><span class="kind" id="identityKind"></span><span class="detail" id="identityDetail"></span></div>
+    <div class="who"><span class="stb hide" id="myst"></span><span class="stb hide" id="myrec"></span><span class="dot" id="net"></span><span id="upd"></span></div>
     <div class="banner hide" id="banner" role="status"><span id="bannerT"></span><button type="button" id="bannerX" data-k="ok"></button></div>
     <div class="alerts"><button class="btn hide" id="sndBtn" type="button" data-k="soundOn"></button><button class="btn hide" id="ntfBtn" type="button" data-k="notifOn"></button></div>
     <h2><span data-k="mine"></span><span class="cnt hide" id="mineN" aria-live="polite"></span></h2>
@@ -149,27 +153,51 @@ textarea.inp{min-height:70px;resize:vertical;margin-top:8px}
     <h3 id="mdT" data-k="doneT"></h3>
     <div class="mute" id="mdX" data-k="doneX"></div>
     <div class="err" id="mdCash"></div>
+    <p class="mute" data-k="proofIntro"></p>
+    <label class="mute" for="mdFiles" data-k="proofLabel"></label><input class="inp" id="mdFiles" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple>
+    <button class="btn" type="button" id="mdAddFiles" data-k="proofAdd"></button><div class="mute" id="mdFileList" aria-live="polite" style="margin-top:8px"></div>
+    <textarea class="inp" id="mdNote" maxlength="1000" data-kp="proofNote"></textarea>
+    <div class="err" id="mdErr"></div>
     <div class="row"><button class="btn" type="button" id="mdBack" data-k="back"></button><button class="btn p" type="button" id="mdOk" data-k="doneOk"></button></div>
   </div>
 </div>
 
-<script src="/driver-i18n.js?v=2.12"></script>
+<script src="/driver-i18n.js?v=2.14.20"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const APP_V='2.12';         // must match APP_VERSION in server.js
+async function applyCompanyLogo(){try{const r=await fetch('/api/config',{cache:'no-store'});if(!r.ok)return;const c=(await r.json()).company||{};if(c.logoDriver){document.querySelectorAll('img[src="/logo.png"]').forEach(i=>i.src=c.logoDriver);}}catch(e){}}
+applyCompanyLogo();
+const APP_V='2.14.20';         // must match APP_VERSION in server.js
 const D=window.DRV_TR;   // driver-i18n.js: fr / en / ar / es
 const LANGS={fr:'Français',en:'English',ar:'العربية'},LOC={fr:'fr-DZ',en:'en-GB',ar:'ar-DZ'};
 let lang=(()=>{try{const s=localStorage.getItem('scrv_drv_lang');if(LANGS[s])return s}catch(e){}const n=(navigator.language||'fr').slice(0,2);return LANGS[n]?n:'fr'})();
 function t(k,v){let s=(D[lang]&&D[lang][k])||D.fr[k]||k;if(v)s=s.replace(/\{(\w+)\}/g,(m,x)=>v[x]!=null?v[x]:m);return s}
 const lab=(group,k)=>{const g=(D[lang][group]||D.fr[group]);return (g&&g[k])||D.fr[group][k]||k};
+function categoryLabel(raw){
+ const n=String(raw||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]+/g,' ').trim();
+ const aliases={
+  'heavy mechanic':'heavy','mechanic heavy':'heavy','heavy mechanics':'heavy','heavy':'heavy','mecanique lourde':'heavy','mecanicien poids lourds':'heavy','mecanicien lourd':'heavy',
+  'car mechanic':'car','mechanic car':'car','auto mechanic':'car','mecanique auto':'car','mecanicien auto':'car',
+  'auto electric':'electric','electric auto':'electric','car electrical':'electric','auto electrical':'electric','electrician auto':'electric','electric':'electric','electricite auto':'electric',
+  'depannage':'breakdown','breakdown':'breakdown','roadside assistance':'breakdown',
+  'piece de rechange':'parts','spare parts':'parts','parts':'parts'
+ };
+ const key=aliases[n];if(!key)return raw;
+ const words={
+  fr:{heavy:'Mécanique poids lourds',car:'Mécanique automobile',electric:'Électricité automobile',breakdown:'Dépannage',parts:'Pièces de rechange'},
+  en:{heavy:'Heavy mechanic',car:'Car mechanic',electric:'Auto electrician',breakdown:'Roadside assistance',parts:'Spare parts'},
+  ar:{heavy:'ميكانيكي آليات ثقيلة',car:'ميكانيكي سيارات',electric:'كهربائي سيارات',breakdown:'إصلاح الأعطال',parts:'قطع الغيار'}
+ };
+ return (words[lang]||words.fr)[key];
+}
 const NEXT={assigned:['enroute','nextEnroute'],enroute:['arrived','nextArrived'],arrived:['done','nextDone']};
 const STEPS=['assigned','enroute','arrived','done'];
 // reasons are saved in French (the admin translates them); "other" = free text
 const REASONS=['unreach','helped','notfound','outside','other'];
 const RREASONS=['busy','far','equip','other'];      // why he refuses an assigned mission (saved in French)
 const waiting=r=>r.status==='assigned'&&!r.acceptedAt;
-let meStats=null,offersPrev=null,flashT=null;
+let meStats=null,offersPrev=null,flashT=null,completionFiles=[];
 const reasonFr=k=>D.fr.reasons[k];
 const reasonText=txt=>{const k=REASONS.find(x=>D.fr.reasons[x]===txt);return k?lab('reasons',k):txt};
 function applyI18n(){
@@ -179,7 +207,7 @@ function applyI18n(){
   document.querySelectorAll('[data-kt]').forEach(el=>el.title=t(el.dataset.kt));
   document.querySelectorAll('.lng').forEach(s=>s.value=lang);
 }
-function setLang(l){lang=LANGS[l]?l:'fr';setTimeout(outdatedShow,0);try{localStorage.setItem('scrv_drv_lang',lang)}catch(e){}applyI18n();if(data&&!$('main').classList.contains('hide'))try{render();netShow()}catch(e){}if(cur&&!$('mCancel').classList.contains('hide'))openCancel(cur,true);if(bannerList.length)bannerText();alertBtns()}
+function setLang(l){lang=LANGS[l]?l:'fr';setTimeout(outdatedShow,0);try{localStorage.setItem('scrv_drv_lang',lang)}catch(e){}applyI18n();if(meDrv)netShow();if(data&&!$('main').classList.contains('hide'))try{render();netShow()}catch(e){}if(cur&&!$('mCancel').classList.contains('hide'))openCancel(cur,true);if(bannerList.length)bannerText();alertBtns()}
 const isDark=()=>(document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'))==='dark';
 function themeBtns(){document.querySelectorAll('.thm').forEach(b=>b.textContent=isDark()?'☀️':'🌙')}
 function toggleTheme(){const th=isDark()?'light':'dark';document.documentElement.dataset.theme=th;try{localStorage.setItem('scrv_drv_theme',th)}catch(e){}themeBtns()}
@@ -226,8 +254,8 @@ async function load(){
 }
 function netShow(){
   $('net').textContent=t(online?'online':'offline');$('net').classList.toggle('off',!online);
-  if(meDrv){$('who').textContent=meDrv.nm;const st=meDrv.station;$('myst').classList.toggle('hide',!st);if(st)$('myst').textContent='🏁 '+st.nm}
-  if(meStats){const n=meStats.initiatives||0,lv=n>=50?3:n>=20?2:n>=5?1:0,b=$('myrec');b.classList.remove('hide');
+  if(meDrv){const st=meDrv.station;const broadcast=!!meDrv.isBroadcast;$('identityKind').textContent=t(broadcast?'identityBroadcast':'identityIntervenant');const detail=broadcast?(meDrv.categories||[]).map(categoryLabel).join(' · '): (st? t('station')+' '+st.nm : t('noStation'));$('identityDetail').textContent=(detail?detail+' · ':'')+meDrv.nm;$('myst').classList.toggle('hide',!st||broadcast);if(st&&!broadcast)$('myst').textContent='🏁 '+st.nm}
+  if(meStats&&!(meDrv&&meDrv.serviceOnly)){const n=meStats.initiatives||0,lv=n>=50?3:n>=20?2:n>=5?1:0,b=$('myrec');b.classList.remove('hide');
     b.textContent=['🌱','🥉','🥈','🥇'][lv]+' '+t('rec',{i:n,a:meStats.accepted||0,d:meStats.done||0});b.title=t('recT')+' · '+lab('lvl',lv)}
   $('upd').textContent=lastUpd?t('updated',{h:lastUpd.toLocaleTimeString(LOC[lang],{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}):'';
   $('upd').textContent+=' · v'+APP_V;
@@ -246,7 +274,13 @@ function render(){
   }
   pendingN(ask.length);notify(ask);
   $('mine').innerHTML=mine.length?mine.map(r=>card(r,fresh.includes(r))).join(''):`<div class="card mute">${esc(t('noMission'))}</div>`;
-  $('openH').classList.toggle('hide',!open.length);$('open').innerHTML=open.map(poolCard).join('');
+  $('openH').classList.toggle('hide',!open.length);
+  const typingReply=document.activeElement&&document.activeElement.dataset.r;   // do not redraw under the keyboard
+  if(!typingReply)$('open').innerHTML=open.map(poolCard).join('');
+  replyAlerts();
+  const svc=!!(meDrv&&meDrv.serviceOnly)&&!mine.length;               // a service has no missions: hide that block
+  $('mine').classList.toggle('hide',svc);
+  if($('mine').previousElementSibling)$('mine').previousElementSibling.classList.toggle('hide',svc);
   $('pastH').classList.toggle('hide',!past.length);$('past').innerHTML=past.map(pastCard).join('');
 }
 /* ---- decisions on his proposals: accepted → mission in "Mes missions"; refused / given to someone else → a kind message ---- */
@@ -274,6 +308,7 @@ function stationLine(st){
   if(!st)return '';
   return `<div class="l"><span class="i">🏁</span><span>${esc(t('station'))} : <b>${esc(st.nm)}</b>${st.place?' — '+esc(st.place):''}${st.lat!=null?` · <a target="_blank" rel="noopener" href="${esc(mapUrl(st))}">${esc(t('map'))}</a>`:''}${st.ph?` · <a href="tel:${esc(telOf(st.ph))}">${esc(st.ph)}</a>`:''}</span></div>`;
 }
+const bcLine=r=>r.broadcast?`<div class="l"><span class="i">📣</span><span><b>${esc(categoryLabel(r.broadcast.nm))}</b>${r.broadcast.note?'<br>'+esc(r.broadcast.note):''}</span></div>`:'';
 function card(r,isNew){
   const loc=r.location;
   const steps=STEPS.map((s,i)=>{const k=STEPS.indexOf(r.status);return `<span class="${i<k?'on':i===k?'now':''}">${esc(lab('st',s))}</span>`}).join('');
@@ -290,6 +325,7 @@ function card(r,isNew){
       ${stationLine(r.station)}
       <div class="l"><span class="i">💳</span><span>${pay}</span></div>
       ${r.note?`<div class="l"><span class="i">📝</span><span>${esc(r.note)}</span></div>`:''}
+      ${bcLine(r)}
     </div>
     <div class="row"><a class="btn" href="tel:${esc(telOf(r.ph))}">${esc(t('call'))}</a>${loc?`<a class="btn" target="_blank" rel="noopener" href="${esc(dirUrl(loc))}">${esc(t('route'))}</a>`:''}</div>
     ${['assigned','enroute'].includes(r.status)?`<div class="eta"><label for="e${esc(r.id)}" class="mute">${esc(t('eta'))}</label><input class="inp" id="e${esc(r.id)}" type="number" inputmode="numeric" min="0" max="600" value="${r.etaMin==null?'':r.etaMin}" data-a="eta" data-id="${esc(r.id)}"><span class="mute">${esc(t('min'))}</span></div>`:''}
@@ -308,24 +344,68 @@ function askCard(r,isNew,steps){                    // assigned by the dispatche
       <div class="l"><span class="i">🚘</span><span>${esc(r.pl)} · ${esc(lab('veh',r.vt))}</span></div>
       <div class="l"><span class="i">📌</span><span>${loc?`<a target="_blank" rel="noopener" href="${esc(mapUrl(loc))}">${esc(t('seePos'))}</a>`:`<span class="mute">${esc(t('posNone'))}</span>`}</span></div>
       ${stationLine(r.station)}
+      ${bcLine(r)}
     </div>
     <div class="row"><button class="btn p big" data-a="accept" data-id="${esc(r.id)}">${esc(t('acceptBtn'))}</button></div>
     <div class="row"><button class="btn x" data-a="refuse" data-id="${esc(r.id)}">${esc(t('refuseBtn'))}</button></div>
   </div>`;
 }
+const rDraft=new Map();                            // answer being written, kept while the list is redrawn
+const draftOf=id=>{let d=rDraft.get(id);if(!d){d={note:'',file:null,edit:false};rDraft.set(id,d)}return d};
+function replyCard(r){
+  const d=draftOf(r.id),x=r.reply,done=x&&!x.outdated&&!d.edit,id=esc(r.id);
+  const body=done?`<div class="offerw">${esc(t(x.available?'avail':'notAvail'))}${x.note?' — '+esc(x.note):''}${x.hasPhoto?' 📷':''}</div><div class="row"><button class="btn" data-a="rEdit" data-id="${id}">${esc(t('editReply'))}</button></div>`
+    :`<textarea class="inp" data-r="${id}" rows="2" maxlength="300" style="width:100%;margin-top:10px" placeholder="${esc(t('replyNote'))}">${esc(d.note)}</textarea>
+      <div class="row"><button class="btn" data-a="rPick" data-id="${id}">📷 ${esc(t(d.file?'photoOk':'addPhoto'))}</button></div>
+      <div class="row"><button class="btn p" data-a="rYes" data-id="${id}">✅ ${esc(t('avail'))}</button><button class="btn x" data-a="rNo" data-id="${id}">❌ ${esc(t('notAvail'))}</button></div>`;
+  return `<div class="card"><div class="top"><b>${esc(r.ref)} · ${esc(lab('fault',r.fault))}</b><span class="mute">${esc(ago(r.askedAt||r.createdAt))}</span></div>
+    <div class="info"><div class="l"><span class="i">🚘</span><span>${esc(lab('veh',r.vt))}</span></div>${stationLine(r.station)}${bcLine(r)}</div>${body}</div>`;
+}
+async function smallPhoto(f){                      // phone pictures are large: shrink before sending
+  try{const im=await createImageBitmap(f),k=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement('canvas');
+    c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+    return await new Promise(ok=>c.toBlob(b=>ok(b||f),'image/jpeg',.82))}catch(e){return f}
+}
+async function sendReply(id,available){
+  const d=draftOf(id);
+  try{
+    const q='?available='+(available?1:0)+'&note='+encodeURIComponent(d.note.trim());
+    const resp=await fetch('/api/driver/requests/'+encodeURIComponent(id)+'/reply'+q,{method:'POST',headers:{Authorization:'Bearer '+tok,...(d.file?{'Content-Type':'image/jpeg'}:{})},body:d.file?await smallPhoto(d.file):undefined});
+    if(!resp.ok){let j={};try{j=await resp.json()}catch(e){}throw new Error(D.fr.err[j.error]?lab('err',j.error):t('serverErr',{e:j.error||resp.status}))}
+    d.edit=false;d.file=null;flash(t('replySent'));
+  }catch(e){alert(e.message)}
+  await load();
+}
+document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.r;if(k)draftOf(k).note=e.target.value});
+// one picker outside the list: the list may be redrawn while the camera or gallery is open
+const rFile=Object.assign(document.createElement('input'),{type:'file',accept:'image/*',hidden:true});let rFileFor=null;document.body.append(rFile);
+rFile.onchange=()=>{if(rFileFor&&rFile.files[0]){draftOf(rFileFor).file=rFile.files[0];render()}rFile.value=''};
+let asksSeen=null;
+function replyAlerts(){                            // a new question (or a new message) for this service
+  const asks=data.filter(r=>r.replyOnly&&(!r.reply||r.reply.outdated)),keys=asks.map(r=>r.id+r.askedAt);
+  const fresh=asksSeen?asks.filter((r,i)=>!asksSeen.has(keys[i])):[];
+  asksSeen=new Set(keys);
+  if(!fresh.length)return;
+  const refs=fresh.map(r=>r.ref).join(', ');flash(t('newAsk',{ref:refs}));beep();try{navigator.vibrate&&navigator.vibrate([300,150,300])}catch(e){}
+  pushNote(t('newAsk',{ref:refs}),fresh[0].broadcast.note||'','ask-'+fresh[0].id);
+}
 function poolCard(r){
+  if(r.replyOnly)return replyCard(r);
   // "Take this request" is a proposal: the administrator accepts or refuses it
   const o=r.offer;
   const act=o==='pending'?`<div class="offerw">${esc(t('offerWait'))}</div><div class="row"><button class="btn x" data-a="withdraw" data-id="${esc(r.id)}">${esc(t('offerWithdraw'))}</button></div>`
     :o==='refused'?`<div class="offerr">${esc(t('offerRefused'))}</div>`
     :`<div class="row"><button class="btn p" data-a="claim" data-id="${esc(r.id)}">${esc(t('claim'))}</button></div><div class="hint">${esc(t('offerHint'))}</div>`;
   return `<div class="card"><div class="top"><b>${esc(r.ref)} · ${esc(lab('fault',r.fault))}</b><span class="mute">${esc(ago(r.createdAt))}</span></div>
-    <div class="info"><div class="l"><span class="i">🚘</span><span>${esc(lab('veh',r.vt))}</span></div>${stationLine(r.station)}
+    <div class="info"><div class="l"><span class="i">🚘</span><span>${esc(lab('veh',r.vt))}</span></div>${stationLine(r.station)}${bcLine(r)}
     <div class="l"><span class="i">📌</span><span>${r.location?`<a target="_blank" rel="noopener" href="${esc(mapUrl(r.location))}">${esc(t('seePos'))}</a>`:`<span class="mute">${esc(t('posNone'))}</span>`}</span></div></div>
     ${act}</div>`;
 }
 function pastCard(r){
-  return `<div class="card small"><span><b>${esc(r.ref)}</b> · ${esc(lab('fault',r.fault))}${r.status==='cancelled'&&r.cancelReason?`<br><span class="mute">${esc(t('reason',{r:reasonText(r.cancelReason)}))}</span>`:''}</span>
+  const lastProof=(r.completionProofs||[]).slice(-1)[0];
+  const rejected=r.status==='done'&&lastProof&&lastProof.status==='refused';
+  const review=lastProof&&lastProof.status==='refused'?lastProof:null;
+  return `<div class="card small"><span><b>${esc(r.ref)}</b> · ${esc(lab('fault',r.fault))}${r.status==='cancelled'&&r.cancelReason?`<br><span class="mute">${esc(t('reason',{r:reasonText(r.cancelReason)}))}</span>`:''}${rejected?`<br><span class="tag b">${esc(t('proofRejected'))}</span>${review&&review.reviewNote?`<br><span class="mute">${esc(review.reviewNote)}</span>`:''}<br><button class="btn p" data-a="resubmitProof" data-id="${esc(r.id)}">${esc(t('proofResubmit'))}</button>`:''}</span>
     <span style="text-align:end"><span class="tag ${r.status==='cancelled'?'b':''}">${esc(lab('st',r.status))}</span><br><span class="mute">${esc(hm(r.updatedAt||r.createdAt))}</span></span></div>`;
 }
 
@@ -365,14 +445,14 @@ function alertNew(list){
   beep();
 }
 $('bannerX').onclick=()=>{$('banner').classList.add('hide');bannerList=[]};
-document.addEventListener('pointerdown',unlockSound,{once:true});
+document.addEventListener('click',unlockSound,{once:true});   // after the tap: hiding the sound button earlier moves the page under the finger
 
 /* ---- actions ---- */
 async function act(id,body){
   let ok=true;try{await call('PATCH','/requests/'+encodeURIComponent(id),body)}catch(e){ok=false;if(e.message!=='session')alert(e.message)}
   editing=false;await load();return ok;
 }
-let cur=null,sheet='cancel';
+let cur=null,sheet='cancel',resubmitMode=false;
 function openCancel(r,keep,mode){
   if(mode)sheet=mode;
   const was=keep&&document.querySelector('input[name="why"]:checked'),refuse=sheet==='refuse';
@@ -382,17 +462,30 @@ function openCancel(r,keep,mode){
   $('mcOpts').innerHTML=(refuse?RREASONS:REASONS).map(x=>`<label class="opt"><input type="radio" name="why" value="${x}"${was&&was.value===x?' checked':''}> ${esc(lab(refuse?'rreasons':'reasons',x))}</label>`).join('');
   $('mCancel').classList.remove('hide');
 }
-function openDone(r){
-  cur=r;const cash=r.payment&&r.payment.method==='cash'&&r.payment.status!=='paid';
+function renderCompletionFiles(){
+  const box=$('mdFileList');box.replaceChildren();
+  completionFiles.forEach((file,index)=>{
+    const item=document.createElement('div');
+    item.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;margin-top:5px;border:1px solid var(--line);border-radius:9px';
+    const label=document.createElement('span');label.textContent=t('proofPictureDone',{n:index+1});
+    const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.style.cssText='flex:0 0 32px;width:32px;height:32px;padding:0;border-radius:8px';remove.textContent='✕';remove.title=lang==='ar'?'حذف الملف':lang==='en'?'Remove file':'Retirer le fichier';remove.setAttribute('aria-label',remove.title);remove.onclick=()=>{completionFiles.splice(index,1);renderCompletionFiles()};
+    item.append(label,remove);box.append(item);
+  });
+}
+function openDone(r,resubmit=false){
+  cur=r;resubmitMode=!!resubmit;const cash=r.payment&&r.payment.method==='cash'&&r.payment.status!=='paid';
   $('mdCash').textContent=cash?t('cashWarn',{a:money(r.payment.amount)}):'';
-  $('mDone').classList.remove('hide');
+  $('mdT').textContent=t(resubmit?'proofResubmit':'doneT');$('mdX').textContent=t(resubmit?'proofResubmitIntro':'doneX');$('mdOk').textContent=t(resubmit?'proofResubmit':'doneOk');
+  $('mdErr').textContent='';$('mdFiles').value='';completionFiles=[];renderCompletionFiles();$('mdNote').value='';$('mDone').classList.remove('hide');
 }
 document.addEventListener('change',e=>{
   if(e.target.name==='why'){const o=e.target.value==='other';$('mcOther').classList.toggle('hide',!o);if(o)$('mcOther').focus()}
   if(e.target.dataset&&e.target.dataset.a==='eta'){const v=e.target.value.trim();act(e.target.dataset.id,{etaMin:v===''?null:parseInt(v,10)})}
 });
 $('mcBack').onclick=()=>{$('mCancel').classList.add('hide');cur=null};
-$('mdBack').onclick=()=>{$('mDone').classList.add('hide');cur=null};
+$('mdBack').onclick=()=>{$('mDone').classList.add('hide');cur=null;completionFiles=[];renderCompletionFiles()};
+$('mdAddFiles').onclick=()=>$('mdFiles').click();
+$('mdFiles').addEventListener('change',()=>{const incoming=[...$('mdFiles').files];for(const f of incoming){if(completionFiles.length>=5)break;if(!completionFiles.some(x=>x.name===f.name&&x.size===f.size&&x.lastModified===f.lastModified))completionFiles.push(f)}$('mdFiles').value='';renderCompletionFiles();if(completionFiles.length>=5)$('mdErr').textContent=t('proofLimit');else $('mdErr').textContent='';});
 $('mcOk').onclick=async()=>{
   const sel=document.querySelector('input[name="why"]:checked');
   if(!sel){$('mcErr').textContent=t('pickReason');return}
@@ -402,13 +495,28 @@ $('mcOk').onclick=async()=>{
   $('mcOk').disabled=true;const id=cur.id;$('mCancel').classList.add('hide');
   await act(id,refuse?{action:'refuse',reason}:{status:'cancelled',reason});$('mcOk').disabled=false;cur=null;
 };
-$('mdOk').onclick=async()=>{$('mdOk').disabled=true;const id=cur.id;$('mDone').classList.add('hide');await act(id,{status:'done'});$('mdOk').disabled=false;cur=null};
+$('mdOk').onclick=async()=>{
+  if(!cur)return;const files=completionFiles.slice();
+  if(!files.length){$('mdErr').textContent=t('proofRequired');return}
+  if(files.length>5||files.some(x=>x.size>6*1024*1024)){$('mdErr').textContent=t('proofLimit');return}
+  $('mdOk').disabled=true;$('mdErr').textContent=t('proofSending');
+  try{
+    const note=$('mdNote').value.trim();
+    for(const file of files){const proofUrl='/api/driver/requests/'+encodeURIComponent(cur.id)+'/completion-proof'+(note?'?note='+encodeURIComponent(note):'');const resp=await fetch(proofUrl,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':file.type},body:file});let j={};try{j=await resp.json()}catch(e){}if(!resp.ok)throw new Error(j.error||resp.status)}
+    const id=cur.id;$('mDone').classList.add('hide');completionFiles=[];renderCompletionFiles();if(!resubmitMode)await act(id,{status:'done'});else await load();cur=null;resubmitMode=false;
+  }catch(e){$('mdErr').textContent=t('proofFailed',{e:e.message})}
+  finally{$('mdOk').disabled=false}
+};
 document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-a]');if(!b)return;const k=b.dataset.id,r=(data||[]).find(x=>x.id===k);
   if(b.dataset.a==='cancel'&&r)return openCancel(r,false,'cancel');
   if(b.dataset.a==='refuse'&&r)return openCancel(r,false,'refuse');
   if(b.dataset.a==='status'&&b.dataset.v==='done'&&r)return openDone(r);
+  if(b.dataset.a==='resubmitProof'&&r)return openDone(r,true);
+  if(b.dataset.a==='rEdit'){const d=draftOf(k);d.edit=true;d.note=(r.reply&&r.reply.note)||'';return render()}
+  if(b.dataset.a==='rPick'){rFileFor=k;return rFile.click()}
   b.disabled=true;
+  if(b.dataset.a==='rYes'||b.dataset.a==='rNo')sendReply(k,b.dataset.a==='rYes');
   if(b.dataset.a==='claim')act(k,{action:'claim'}).then(ok=>{if(ok&&r)flash(t('offerSent',{ref:r.ref}))});
   if(b.dataset.a==='withdraw')act(k,{action:'withdraw'});
   if(b.dataset.a==='accept'){unlockSound();act(k,{action:'accept'}).then(ok=>{const x=(data||[]).find(y=>y.id===k);if(ok&&x&&waiting(x))alert(t('acceptNot'))})}
@@ -432,7 +540,7 @@ async function installApp(n){
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEvt=e;instShow()});
 window.addEventListener('appinstalled',()=>{instEvt=null;instShow()});
 $('inst1').onclick=()=>installApp(1);$('inst2').onclick=()=>installApp(2);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js?v=2.14.20',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
 applyI18n();themeBtns();instShow();
 if(tok)start();
 </script>

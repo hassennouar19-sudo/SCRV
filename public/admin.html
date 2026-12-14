@@ -28,9 +28,10 @@ select.sta{max-width:190px}
 #rb a[href^="tel:"]{white-space:nowrap}
 #v-req table{min-width:1250px}
 .why{font-size:12px;color:var(--warn);margin-top:4px;max-width:200px}
-.tabs{display:flex;gap:4px;flex-wrap:wrap}
-.tab{border:0;background:none;padding:8px 12px;border-radius:10px;cursor:pointer;font-weight:600;color:var(--mute)}
-.tab.on{background:var(--brand2);color:var(--brand)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tab{border:1px solid var(--line);background:var(--card);padding:8px 12px;border-radius:9px;cursor:pointer;font-weight:600;color:var(--mute);white-space:nowrap;transition:background .15s,border-color .15s,color .15s}
+.tab:hover{border-color:var(--brand);color:var(--text)}
+.tab.on{background:var(--brand2);border-color:var(--brand);color:var(--brand)}
 .tab .n{display:inline-block;min-width:20px;padding:0 6px;margin-inline-start:6px;border-radius:10px;background:var(--warn);color:#fff;font-size:12px;text-align:center}
 .sp{margin-inline-start:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .live{font-size:12px;color:var(--mute)}
@@ -100,7 +101,7 @@ sup.e{color:var(--amber);font-weight:700;cursor:help;margin-inline-start:2px}
 .pnote{background:var(--amber2);color:var(--amber);border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:12px}
 bdi,.ltr{unicode-bidi:isolate}
 .outdated{background:var(--warn);color:#fff;padding:10px 18px;font-weight:700;line-height:1.45}.outdated code{background:rgba(0,0,0,.25);padding:1px 6px;border-radius:6px}
-.offers{margin-top:8px;border:1px dashed var(--amber);border-radius:10px;padding:6px 8px;background:var(--amber2)}.offers .oh{font-size:12px;font-weight:700;color:var(--amber)}.offer{margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}.offers .oh+.offer{border-top:0;padding-top:0}
+.offers{margin-top:8px;border:1px dashed var(--amber);border-radius:10px;padding:6px 8px;background:var(--amber2)}.offers summary{cursor:pointer;white-space:nowrap}.offers .oh{font-size:12px;font-weight:700;color:var(--amber)}.offer{margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}.offers .oh+.offer{border-top:0;padding-top:0}
 tr.has-offer>td:first-child{box-shadow:inset 3px 0 0 var(--amber)}
 .acc{font-size:12px;margin-top:4px}.acc.ok{color:var(--ok)}.acc.wt{color:var(--amber)}.acc.late{color:var(--warn);font-weight:700}
 .pv{display:flex;flex-direction:column;gap:10px}.pv img{max-width:100%;max-height:70vh;object-fit:contain;border-radius:8px;border:1px solid var(--line);background:#fff}
@@ -137,6 +138,20 @@ tr.sel>td:first-child{box-shadow:inset 3px 0 0 var(--brand)}
 .rkr{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line)}.rkr:last-child{border:0}
 .rkr .n{width:26px;height:26px;border-radius:50%;background:var(--brand2);color:var(--brand);display:grid;place-items:center;font-weight:800;font-size:12px;flex:none}
 .rkr .m{flex:1;min-width:0}.rkr .m b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* compact request list that fits the page */
+main:has(#v-req:not(.hide)){max-width:none}
+#v-req table{min-width:1100px;font-size:12px;line-height:1.35}
+#v-req th{padding:5px 6px}#v-req td{padding:4px 6px}
+#v-req .sub,#v-req .tag,#v-req .why{font-size:11px}#v-req .why{max-width:150px}
+#v-req .tag{padding:0 6px}
+#v-req .btn.sm{padding:1px 6px;font-size:11px;border-radius:7px}
+#v-req select.st,#v-req select.sta{font-size:12px;padding:2px 4px;max-width:140px}
+#v-req .eta{width:48px;padding:2px 4px}
+.ev{display:flex;gap:3px;flex-wrap:wrap;align-items:center;max-width:170px;margin-bottom:3px}
+#v-req .ev .btn{min-width:24px}
+.ev .st-accepted{border-color:var(--brand);color:var(--brand)}.ev .st-new{border-color:var(--amber);color:var(--amber)}.ev .st-refused{border-color:var(--warn);color:var(--warn)}
+.clip{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.perm-bulk{display:flex;gap:7px;flex-wrap:wrap;margin:9px 0 2px}.company-page{max-width:1180px;margin:0 auto}.company-card{padding:24px!important}.logo-upload-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}.logo-upload{border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}.logo-preview{width:150px;height:110px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px}.co-tab{margin-left:0!important;padding-left:12px!important;padding-right:12px!important}.permgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:7px}.permrow{border:1px solid var(--line);border-radius:8px;padding:7px;font-size:12px}.permrow b{display:block;margin-bottom:5px}.perm-group-actions{display:flex;gap:4px;margin:0 0 5px}.perm-group-actions .btn{padding:2px 6px;font-size:10px;min-height:20px}.permrow label{display:inline-flex;align-items:center;gap:3px;margin:2px 7px 2px 0;color:var(--mute)}.permrow input{accent-color:var(--brand)}
 </style>
 </head>
 <body>
@@ -157,14 +172,17 @@ tr.sel>td:first-child{box-shadow:inset 3px 0 0 var(--brand)}
   <div class="top">
     <div class="brand"><img src="/logo.png" alt="Logo S.C.R.V"><b>S.C.R.V</b></div>
     <div class="tabs">
-      <button class="tab on" data-v="req"><span data-t="Demandes"></span><span class="n hide" id="newN"></span></button>
+      <button class="tab on" data-v="ov"><span data-t="Aperçu"></span></button>
+      <button class="tab" data-v="req"><span data-t="Demandes"></span><span class="n hide" id="newN"></span></button>
       <button class="tab" data-v="sub" id="subTab"><span data-t="Abonnés"></span><span class="n hide" id="subN" data-tt="Abonnements à valider"></span></button>
-      <button class="tab" data-v="drv"><span data-t="Intervenants"></span></button>
-      <button class="tab" data-v="sta"><span data-t="Stations"></span></button>
-      <button class="tab" data-v="fb"><span data-t="Avis"></span></button>
       <button class="tab" data-v="pay" id="payTab"><span data-t="Paiements"></span></button>
-      <button class="tab" data-v="ov"><span data-t="Aperçu"></span></button>
+      <button class="tab" data-v="drv"><span data-t="Intervenants"></span></button>
+      <button class="tab" data-v="bcast"><span data-t="Broadcast"></span></button>
+      <button class="tab" data-v="sta"><span data-t="Stations"></span></button>
+      <button class="tab" data-v="pri"><span data-t="Tarifs"></span></button>
+      <button class="tab" data-v="fb"><span data-t="Avis"></span></button>
       <button class="tab hide" data-v="acc" id="accTab"><span data-t="Comptes"></span></button>
+      <button class="tab co-tab" data-v="co"><span data-t="Company Info"></span></button>
     </div>
     <div class="sp">
       <span class="live" id="live"></span>
@@ -180,9 +198,11 @@ tr.sel>td:first-child{box-shadow:inset 3px 0 0 var(--brand)}
         <input class="inp" id="rq" type="search" data-tp="Rechercher : référence, nom, téléphone, plaque, code">
         <select class="inp" id="rsta" style="max-width:210px;min-width:160px" data-ta="Filtrer par station"></select>
         <div id="rchips" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+        <button class="btn sm" onclick="selTab('pri')" data-t="config" style="background:#1a5276;white-space:nowrap"></button>
+        <button class="btn sm" onclick="selTab('bcast')" data-t="Broadcast" style="background:#0e6655;white-space:nowrap"></button>
         <div class="bulk hide" id="rBulk"><b id="rBulkN"></b><button class="btn sm d" id="rDel"></button><button class="btn sm" id="rClr" data-t="Tout désélectionner"></button></div>
       </div>
-      <div class="wrap"><table><thead><tr><th class="ck"><input type="checkbox" id="rAll" data-ta="Tout sélectionner"></th><th data-t="Réf."></th><th data-t="Heure"></th><th data-t="Panne"></th><th data-t="Client"></th><th data-t="Paiement"></th><th data-t="Statut"></th><th data-t="Intervenant"></th><th data-t="Station"></th><th data-t="ETA (min)"></th><th data-t="Position"></th><th></th></tr></thead><tbody id="rb"></tbody></table></div>
+      <div class="wrap"><table><thead><tr><th class="ck"><input type="checkbox" id="rAll" data-ta="Tout sélectionner"></th><th data-t="Réf."></th><th data-t="Heure"></th><th data-t="Panne"></th><th data-t="Client"></th><th data-t="Paiement"></th><th data-t="Statut"></th><th data-t="Intervenant"></th><th data-t="Broadcast"></th><th data-t="Station"></th><th data-t="ETA (min)"></th><th data-t="Position"></th><th></th></tr></thead><tbody id="rb"></tbody></table></div>
     </section>
     <section id="v-sub" class="hide">
       <div class="bar">
@@ -221,6 +241,7 @@ tr.sel>td:first-child{box-shadow:inset 3px 0 0 var(--brand)}
       <div class="wrap"><table style="min-width:1040px"><thead><tr><th data-t="Station"></th><th data-t="Lieu"></th><th data-t="Position"></th><th data-t="Téléphone"></th><th data-t="Intervenants"></th><th data-t="Missions en cours"></th><th data-t="Total"></th><th data-t="Disponibilité"></th><th></th></tr></thead><tbody id="stb"></tbody></table></div>
     </section>
     <section id="v-fb" class="hide">
+      <div class="bar" style="margin-bottom:10px"><div id="fbKind" style="display:flex;gap:6px;flex-wrap:wrap"></div><select class="inp" id="fbBType" style="width:auto;min-width:190px" aria-label="Type Broadcast"><option value="">Tous les types Broadcast</option></select></div>
       <div class="cards" id="fbc" style="margin-bottom:12px"></div>
       <div class="card" style="margin-bottom:12px"><h2><span data-t="Classement des intervenants"></span> <span class="sub" data-t="(interventions terminées — cliquez sur une colonne pour trier)"></span></h2>
         <div class="wrap" style="border:0;margin-top:6px"><table class="srt rk" id="rkT" style="min-width:760px"><thead><tr>
@@ -248,6 +269,41 @@ tr.sel>td:first-child{box-shadow:inset 3px 0 0 var(--brand)}
       <div class="bar"><span id="payProv" class="sub"></span><div id="pchips" style="display:flex;gap:6px;flex-wrap:wrap"></div></div>
       <div class="wrap"><table><thead><tr><th data-t="Date"></th><th data-t="Objet"></th><th data-t="Montant"></th><th data-t="Carte@pay"></th><th data-t="Statut"></th><th data-t="N° commande"></th><th data-t="Transaction ID"></th><th data-t="Autorisation"></th><th data-t="Message"></th><th></th></tr></thead><tbody id="pb"></tbody></table></div>
     </section>
+    <section id="v-co" class="hide company-page">
+      <div class="card company-card" style="margin-bottom:12px"><h2 data-t="Company Info"></h2><div class="sub" style="margin-bottom:14px" data-t="Affichées en tête et en bas du rapport PDF, et dans les conditions d’utilisation."></div><div class="frm" id="coFrm" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))"><label><span data-t="Activité (sous le nom, en français)"></span><input class="inp" name="tagline" maxlength="120"></label><label><span data-t="Raison sociale en arabe"></span><input class="inp" name="nameAr" maxlength="120" dir="rtl"></label><label><span data-t="Adresse"></span><input class="inp" name="address" maxlength="200"></label><label><span data-t="Téléphone"></span><input class="inp" name="phone" maxlength="60"></label><label><span data-t="E-mail"></span><input class="inp" name="email" maxlength="100"></label><label><span data-t="N° registre du commerce"></span><input class="inp" name="rc" maxlength="60"></label><label><span data-t="NIF (identification fiscale)"></span><input class="inp" name="nif" maxlength="60"></label></div><div style="margin-top:14px;text-align:end"><button class="btn p" type="button" id="coSave" data-t="Enregistrer les informations"></button></div></div>
+      <div class="card company-card"><h2>Company logos</h2><div class="sub" style="margin-bottom:14px">Upload separate logos for the customer application, the driver application and the PDF intervention report. PNG, JPG or WebP; square or horizontal images work best. The customer logo and home picture also accept GIF (logo up to 1 MB, animated picture up to 3 MB).</div><div class="logo-upload-grid"><div class="logo-upload"><b>Customer home picture</b><img id="bannerLogoPreview" class="logo-preview" alt="Home picture preview (empty: original picture)"><input type="file" id="bannerLogoFile" accept="image/png,image/jpeg,image/webp,image/gif"><button class="btn p" type="button" data-logo-upload="banner">Upload home picture</button></div><div class="logo-upload"><b>Customer application logo</b><img id="customerLogoPreview" class="logo-preview" src="/logo.png" alt="Customer logo preview"><input type="file" id="customerLogoFile" accept="image/png,image/jpeg,image/webp,image/gif"><button class="btn p" type="button" data-logo-upload="customer">Upload customer logo</button></div><div class="logo-upload"><b>Driver application logo</b><img id="driverLogoPreview" class="logo-preview" src="/logo.png" alt="Driver logo preview"><input type="file" id="driverLogoFile" accept="image/png,image/jpeg,image/webp"><button class="btn p" type="button" data-logo-upload="driver">Upload driver logo</button></div><div class="logo-upload"><b>PDF report logo</b><img id="pdfLogoPreview" class="logo-preview" src="/logo.png" alt="PDF logo preview"><input type="file" id="pdfLogoFile" accept="image/png,image/jpeg,image/webp"><button class="btn p" type="button" data-logo-upload="pdf">Upload PDF logo</button></div></div></div>
+    </section>
+    <section id="v-pri" class="hide">
+
+      <div class="card"><h2>Tarification unifiée par véhicule</h2>
+        <div class="sub" style="margin-bottom:12px">Les prix des non-abonnés et toutes les formules d’abonnement sont regroupés ici. Chaque véhicule possède ses propres tarifs.</div>
+        <div style="border-bottom:1px solid var(--b2);padding-bottom:14px"><h3 style="margin:8px 0">Intervention — non-abonné (prix selon véhicule et panne)</h3><div class="sub" style="margin-bottom:8px">Configurez un prix distinct pour chaque type de panne et chaque véhicule. Le client voit le tarif après avoir choisi la panne et son véhicule.</div><div id="priTbl"></div><div style="margin-top:10px;text-align:end"><button class="btn p" id="priSave">Enregistrer tous les tarifs non-abonnés</button></div></div>
+        <div style="margin-top:16px"><h3>Formules d’abonnement par véhicule</h3><div class="sub" style="margin-bottom:10px">Chaque formule possède ses propres prix journalier, hebdomadaire et mensuel pour chaque véhicule.</div><div id="packPriTbl"></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"><input id="newFormulaName" maxlength="120" placeholder="Nom de la nouvelle formule" style="min-width:240px;padding:8px;border:1px solid var(--b2);border-radius:8px;background:var(--card);color:inherit"><button type="button" class="btn" id="addFormulaBtn">＋ Ajouter une formule</button><button class="btn p" id="packPriSave">Enregistrer tous les tarifs</button></div></div></div>
+    </section>
+    <section id="v-bcast" class="hide">
+      <div class="card" style="margin-bottom:12px"><h2>Comptes Broadcast — intervenants externes</h2>
+        <div class="sub" style="margin-bottom:12px">Comptes indépendants des intervenants de l’entreprise. Ils se connectent sur /driver.html et reçoivent uniquement les demandes diffusées dans leurs spécialités.</div>
+        <div class="bar" style="margin:0;align-items:flex-start">
+          <input class="inp" id="bn" placeholder="Nom du prestataire" style="min-width:180px">
+          <input class="inp" id="bp" type="tel" placeholder="Téléphone" style="min-width:150px">
+          <input class="inp" id="bk" inputmode="numeric" maxlength="8" placeholder="PIN (6 à 8 chiffres)" style="min-width:160px">
+          <select class="inp" id="bStationNew" style="min-width:180px" aria-label="Station"></select>
+          <select class="inp" id="bKindNew" aria-label="Type de compte" style="min-width:200px"><option value="intervention">Intervenant Broadcast</option><option value="service">Service Broadcast</option></select>
+          <div id="bSpecNew" style="display:flex;gap:8px;flex-wrap:wrap;max-width:430px"></div>
+          <button class="btn p" id="bProfileAdd">＋ Créer le compte Broadcast</button>
+        </div>
+        <div class="wrap" style="margin-top:12px"><table style="min-width:900px"><thead><tr><th>Nom</th><th>Téléphone</th><th>Station</th><th>Type</th><th>Spécialités</th><th>En cours</th><th>Terminées</th><th>Initiatives</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="bProfiles"></tbody></table></div>
+      </div>
+      <div class="card"><h2 data-t="Gestion des catégories Broadcast"></h2>
+        <div class="sub" style="margin-bottom:12px" data-t="Les catégories Broadcast permettent de regrouper les intervenants par spécialité. Lorsqu'une demande est diffusée dans une catégorie, tous les membres de cette catégorie reçoivent la notification."></div>
+        <div class="bar" style="margin:0">
+          <input class="inp" id="bcNm" data-tp="Nom de la catégorie" style="min-width:200px">
+          <select class="inp" id="bcKind" aria-label="Type"><option value="intervention">Intervention</option><option value="service">Service</option></select>
+          <button class="btn p" id="bcAdd" data-t="Ajouter"></button>
+        </div>
+        <div class="wrap" style="margin-top:12px"><table><thead><tr><th data-t="Catégorie"></th><th data-t="Ordre"></th><th data-t="Membres"></th><th></th></tr></thead><tbody id="bcb"></tbody></table></div>
+      </div>
+    </section>
     <section id="v-ov" class="hide"><div class="dash" id="ovc"></div></section>
     <section id="v-acc" class="hide">
       <div class="card" style="margin-bottom:12px"><h2 data-t="Nouveau compte administrateur"></h2>
@@ -255,8 +311,9 @@ tr.sel>td:first-child{box-shadow:inset 3px 0 0 var(--brand)}
         <div class="bar" style="margin:0"><input class="inp" id="aUser" data-tp="Nom d’utilisateur (ex. karima)" style="max-width:220px"><input class="inp" id="aNm" data-tp="Nom affiché (ex. Karima B.)" style="max-width:220px">
           <input class="inp" id="aPass" type="password" autocomplete="new-password" data-tp="Mot de passe (8 caractères min.)" style="max-width:240px">
           <select class="inp" id="aSt" style="min-width:210px" data-ta="Station d’attribution"></select>
-          <button class="btn p" id="aAdd" data-t="Créer le compte"></button></div></div>
-      <div class="wrap"><table style="min-width:820px"><thead><tr><th data-t="Utilisateur"></th><th data-t="Nom"></th><th data-t="Station d’attribution"></th><th data-t="Créé le"></th><th data-t="Dernière connexion"></th><th data-t="Statut"></th><th></th></tr></thead><tbody id="ab"></tbody></table></div>
+          <button class="btn p" id="aAdd" data-t="Créer le compte"></button></div>
+        <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">Permissions de ce compte — pages et actions</summary><div class="perm-bulk"><button type="button" class="btn sm" data-perm-bulk="all" data-target="aPermNew">Tout sélectionner</button><button type="button" class="btn sm" data-perm-bulk="none" data-target="aPermNew">Tout désélectionner</button></div><div id="aPermNew" class="permgrid" style="margin-top:10px"></div></details></div>
+      <div class="wrap"><table style="min-width:820px"><thead><tr><th data-t="Utilisateur"></th><th data-t="Nom"></th><th data-t="Station d’attribution"></th><th data-t="Créé le"></th><th data-t="Dernière connexion"></th><th data-t="Statut"></th><th>Permissions</th><th></th></tr></thead><tbody id="ab"></tbody></table></div>
     </section>
   </main>
 </div>
@@ -266,13 +323,13 @@ tr.sel>td:first-child{box-shadow:inset 3px 0 0 var(--brand)}
   <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="edx" data-t="Annuler"></button><button class="btn p" id="eds" data-t="Enregistrer"></button></div></div></dialog>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="/admin-i18n.js?v=2.12"></script>
+<script src="/admin-i18n.js?v=2.14.20"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
 
 /* ---- language (fr / en / ar) and day / night ---- */
-const APP_V='2.12';         // must match APP_VERSION in server.js
+const APP_V='2.14.20';         // must match APP_VERSION in server.js
 const LANGS={fr:'Français',en:'English',ar:'العربية'},LOC={fr:'fr-DZ',en:'en-GB',ar:'ar-DZ'};
 let srvV=null;
 function outdatedShow(){const o=$('outdated'),bad=srvV&&srvV!==APP_V;o.classList.toggle('hide',!bad);
@@ -319,11 +376,12 @@ const REQ_ORDER=['new','assigned','enroute','arrived','done','cancelled'];
 const OPEN=['new','assigned','enroute','arrived'];
 // same rule as the server: free moves while open, "Annulée" can only be reopened as "Nouvelle", "Terminée" is final
 const canMove=(f,to)=>f===to||OPEN.includes(f)||(f==='cancelled'&&to==='new');
-const RERR={bad_transition:'Statut impossible depuis l’état actuel.',closed:'Demande clôturée.',validation:'Valeur invalide.',not_found:'Demande introuvable.',station_unavailable:'Cette station est indisponible.',other_station:'Cette demande appartient à une autre station.',global_only:'Réservé aux administrateurs généraux.',offer_closed:'Cette proposition a déjà été traitée.',driver_inactive:'Cet intervenant est inactif.'};
-let proofSeen=new Set();
+const RERR={reply_only:'Ce compte est un service Broadcast : il répond sur la disponibilité et ne prend pas de mission.',bad_transition:'Statut impossible depuis l’état actuel.',closed:'Demande clôturée.',validation:'Valeur invalide.',not_found:'Demande introuvable.',station_unavailable:'Cette station est indisponible.',other_station:'Cette demande appartient à une autre station.',global_only:'Réservé aux administrateurs généraux.',offer_closed:'Cette proposition a déjà été traitée.',driver_inactive:'Cet intervenant est inactif.'};
+let proofSeen=new Set();const replySeen=new Set();
 const selReq=new Set(),selSub=new Set();let visReq=[],visSub=[];
-let token=sessionStorage.getItem('scrv_admin')||'',me=null,subSeen=null,tab='req',rFilter='',sFilter='',reqs=[],subs=[],drvs=[],stas=[],seen=new Set(),offerSeen=new Set(),firstLoad=true,timer=null,busy=false;
+let token=sessionStorage.getItem('scrv_admin')||'',me=null,subSeen=null,tab='ov',rFilter='',sFilter='',reqs=[],subs=[],drvs=[],bdrvs=[],stas=[],bcastCats=[],seen=new Set(),offerSeen=new Set(),firstLoad=true,timer=null,busy=false;
 const isSt=()=>!!(me&&me.station);           // account attached to one station
+function hasPerm(m,a='view'){return !!(me&&(me.master||(me.permissions&&me.permissions[m]&&me.permissions[m][a]===true)))}
 
 function esc(v){const d=document.createElement('div');d.textContent=v==null?'':String(v);return d.innerHTML}
 const loc=()=>LOC[lang];
@@ -361,19 +419,23 @@ function meBox(){
 async function start(){
   try{me=await json('GET','/me')}catch(e){return}
   meBox();
-  $('accTab').classList.toggle('hide',!me.master);
+  $('accTab').classList.toggle('hide',!me.master);document.querySelectorAll('.tabs .tab[data-v]').forEach(b=>{const m=b.dataset.v;b.classList.toggle('hide',m==='acc'?!me.master:!hasPerm(m,'view'));});
   // a station account works on its station only: subscribers, payments and accounts stay with the general administrators
-  $('subTab').classList.toggle('hide',isSt());$('payTab').classList.toggle('hide',isSt());
-  if((tab==='acc'&&!me.master)||(isSt()&&['sub','pay','acc'].includes(tab)))selTab('req');
+  $('subTab').classList.toggle('hide',isSt());$('payTab').classList.toggle('hide',isSt());document.querySelector('[data-v="pri"]').classList.toggle('hide',isSt());document.querySelector('[data-v="co"]').classList.toggle('hide',isSt());
+  if((tab==='acc'&&!me.master)||(isSt()&&['sub','pay','pri','co','acc'].includes(tab)))selTab('ov');
   $('rsta').classList.toggle('hide',isSt());$('dst').classList.toggle('hide',isSt());
-  $('login').classList.add('hide');$('app').classList.remove('hide');refresh();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)refresh()},5000)}
+  $('login').classList.add('hide');$('app').classList.remove('hide');clearInterval(timer);await refresh();if(tab==='ov'&&hasPerm('ov','view'))await renderOv();timer=setInterval(()=>{if(!document.hidden)refresh()},5000)}
 
 /* ---- data ---- */
 async function refresh(){
   if(busy)return;busy=true;
+  const my=++refreshNo;                             // an older, slower refresh must not overwrite a newer one
   try{
-    const [r,s,d,st]=await Promise.all([json('GET','/requests?limit=500'),isSt()?Promise.resolve([]):json('GET','/subscribers'),json('GET','/drivers'),json('GET','/stations')]);
-    reqs=r;subs=s;drvs=d;stas=st;
+    const pReq=hasPerm('req')?json('GET','/requests?limit=500').catch(()=>[]):Promise.resolve([]);
+    if(!firstLoad)pReq.then(x=>{if(my===refreshNo&&tab==='req'){reqs=x;if(!typing())render()}});   // don't wait for the other lists
+    const [r,s,d,bd,st,bc]=await Promise.all([pReq,hasPerm('sub')&&!isSt()?json('GET','/subscribers').catch(()=>[]):Promise.resolve([]),hasPerm('drv')?json('GET','/drivers').catch(()=>[]):Promise.resolve([]),hasPerm('bcast')?json('GET','/broadcast-drivers').catch(()=>[]):Promise.resolve([]),(hasPerm('sta')||me.master)?json('GET','/stations').catch(()=>[]):Promise.resolve([]),hasPerm('bcast')?json('GET','/broadcast-categories').catch(()=>[]):Promise.resolve([])]);
+    if(my!==refreshNo)return;
+    reqs=r;subs=s;drvs=d;bdrvs=bd;stas=st;bcastCats=bc;
     const fresh=reqs.filter(x=>x.status==='new'&&!seen.has(x.id));
     if(!firstLoad&&fresh.length)toast(t('{n} nouvelle(s) demande(s)',{n:fresh.length}));
     const pr=[...reqs.map(x=>[x.proof,x.ref]),...subs.map(x=>[x.proof,x.code])].filter(([p])=>p&&p.status==='new');
@@ -383,13 +445,17 @@ async function refresh(){
     const no=reqs.filter(hasOffer).flatMap(x=>x.offers.filter(o=>!offerSeen.has(o.id)).map(o=>x.ref+' — '+o.driverName));
     if(!firstLoad&&no.length)toast(t('Nouvelle proposition : {r}',{r:no.join(', ')}));
     reqs.forEach(x=>(x.offers||[]).forEach(o=>offerSeen.add(o.id)));
+    const br=reqs.flatMap(x=>(x.broadcastReplies||[]).map(y=>({k:y.id+y.at,l:x.ref+' — '+y.name+' '+(y.available?'✅':'❌')})));
+    const nb=br.filter(y=>!replySeen.has(y.k));if(!firstLoad&&nb.length)toast(t('Réponse Broadcast : {r}',{r:nb.map(y=>y.l).join(', ')}));
+    br.forEach(y=>replySeen.add(y.k));
     reqs.forEach(x=>seen.add(x.id));firstLoad=false;
     lastLive=new Date();liveShow();
-    const ae=document.activeElement;
-    if(!(ae&&/^(INPUT|SELECT)$/.test(ae.tagName)&&ae.closest('tbody')))render();
+    if(!typing())render();
   }catch(e){if(e.message!=='unauthorized'){lastLive=null;liveShow()}}
-  finally{busy=false}
+  finally{if(my===refreshNo)busy=false}
 }
+let refreshNo=0;
+const typing=()=>{const ae=document.activeElement;return !!(ae&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)&&ae.closest('tbody'))};
 let lastLive;
 function liveShow(){$('live').textContent=lastLive?t('Mis à jour {h}',{h:lastLive.toLocaleTimeString(loc(),{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})}):lastLive===null?t('Connexion perdue…'):''}
 function render(){
@@ -401,7 +467,7 @@ function render(){
   if(subSeen){const fresh=pend.filter(x=>!subSeen.has(x.code));if(fresh.length)toast(t('{n} abonnement(s) à valider',{n:fresh.length}))}
   subSeen=new Set(subs.map(x=>x.code));
   document.title=(n?'('+n+') ':'')+t('S.C.R.V – Administration');
-  ({req:renderReq,sub:renderSub,drv:renderDrv,sta:renderSta,fb:renderFb,pay:renderPay,acc:renderAcc,ov:renderOv}[tab]||renderReq)();
+  if(tab==='co'){renderCompany()}else if(tab==='pri'){renderPri();renderPackPri();}else ({req:renderReq,sub:renderSub,drv:renderDrv,sta:renderSta,fb:renderFb,pay:renderPay,acc:renderAcc,ov:renderOv,bcast:renderBcast}[tab]||renderReq)();
 }
 
 /* ---- requests ---- */
@@ -422,22 +488,40 @@ function proofCell(pay,proof,kind,key){            // transfer / card payments: 
 }
 const hasOffer=r=>r.status==='new'&&!!(r.offers&&r.offers.length);
 const lvlOf=n=>n>=50?'🥇':n>=20?'🥈':n>=5?'🥉':'🌱';
-function offersInfo(r){                           // intervenants who proposed themselves: the admin accepts or refuses
-  if(!hasOffer(r))return '';
-  return `<div class="offers"><div class="oh">${esc(t('🙋 Intervenants volontaires'))}</div>${r.offers.map(o=>{const s=o.stats||{};
+const openOffers=new Set();                        // lists left open stay open when the table is redrawn
+$('rb').addEventListener('toggle',e=>{const k=e.target.dataset&&e.target.dataset.o;if(k&&e.target.isConnected)e.target.open?openOffers.add(k):openOffers.delete(k)},true);
+function offersInfo(r, broadcast=false){          // proposals appear only in the matching account-type column
+  const list=(r.offers||[]).filter(o=>!!o.isBroadcast===broadcast);
+  if(r.status!=='new'||!list.length)return '';
+  const title=offerTitle(broadcast),key=r.id+(broadcast?':b':':n'),n=list.length;
+  if(n>2)return `<div class="offers"><button class="btn sm" data-a="offerList" data-k="${esc(key)}">${title} (${n}) ▸</button></div>`;
+  const head=n>1?`<details class="offers" data-o="${esc(key)}"${openOffers.has(key)?' open':''}><summary class="oh">${title} (${n})</summary>`:`<div class="offers"><div class="oh">${title}</div>`;
+  return head+offerRows(list)+(n>1?'</details>':'</div>');
+}
+const offerTitle=broadcast=>esc(t(broadcast?'🙋 Broadcast volontaires':'🙋 Intervenants volontaires'));
+const offerRows=list=>list.map(o=>{const s=o.stats||{};
     return `<div class="offer"><div>${lvlOf(s.initiatives||0)} <b>${esc(o.driverName)}</b> <span class="sub">· ${esc(t('Proposition à {h}',{h:hm(o.at)}))}</span></div>
     <div class="sub">${esc(t('⭐ {i} initiatives · ✓ {a} acceptées · 🏁 {d} terminées',{i:s.initiatives||0,a:s.accepted||0,d:s.done||0}))}</div>
-    <div class="acts" style="margin-top:4px"><button class="btn sm p" data-a="offerOk" data-k="${esc(o.id)}">✓ ${esc(t('Accepter la proposition'))}</button><button class="btn sm" data-a="offerNo" data-k="${esc(o.id)}">✖ ${esc(t('Refuser la proposition'))}</button></div></div>`}).join('')}</div>`;
+    <div class="acts" style="margin-top:4px"><button class="btn sm p" data-a="offerOk" data-k="${esc(o.id)}">✓ ${esc(t('Accepter la proposition'))}</button><button class="btn sm" data-a="offerNo" data-k="${esc(o.id)}">✖ ${esc(t('Refuser la proposition'))}</button></div></div>`}).join('');
+let offerDlg='';
+function drawOfferDlg(){                           // also called after each redraw, so the window stays current
+  if(!offerDlg)return;
+  const [id,kind]=offerDlg.split(':'),r=reqs.find(x=>x.id===id),broadcast=kind==='b';
+  const list=r&&r.status==='new'?(r.offers||[]).filter(o=>!!o.isBroadcast===broadcast):[];
+  if(!list.length){offerDlg='';$('dlg').close();return}
+  $('dbody').innerHTML=`<h2>${offerTitle(broadcast)} (${list.length})</h2><div class="sub">${esc(r.ref)} · ${esc(r.payer.nm)}</div><div class="offers">${offerRows(list)}</div>`;
 }
+$('dlg').addEventListener('close',()=>{offerDlg=''});
+$('dbody').addEventListener('click',e=>{const b=e.target.closest('button[data-a^="offer"]');if(b)decideOffer(b.dataset.k,b.dataset.a==='offerOk'?'accepted':'refused')});
 function acceptInfo(r){                            // the intervenant must accept an assigned mission
   if(r.status!=='assigned'||!r.driverId)return '';
   if(r.acceptedAt)return `<div class="acc ok">✓ ${esc(t('Acceptée à {h}',{h:hm(r.acceptedAt)}))}</div>`;
-  const a=(r.history||[]).filter(x=>x.status==='assigned').pop(),since=a?a.at:r.updatedAt,m=Math.max(0,Math.floor((Date.now()-Date.parse(since))/60000));
+  const a=(r.history||[]).filter(x=>x.status==='assigned'&&!isBcNote(x)).pop(),since=a?a.at:r.updatedAt,m=Math.max(0,Math.floor((Date.now()-Date.parse(since))/60000));
   return `<div class="acc ${m>=3?'late':'wt'}">⏳ ${esc(t('En attente d’acceptation · {n} min',{n:m}))}</div>`;
 }
 function refusedInfo(r){
   if(r.status!=='new')return '';
-  const h=(r.history||[]).slice(-1)[0];
+  const h=(r.history||[]).filter(x=>!isBcNote(x)).slice(-1)[0];
   if(!h||h.status!=='new'||!String(h.by||'').startsWith('driver:')||!String(h.note||'').startsWith('refused: '))return '';
   return `<div class="why">${esc(t('Refusée par l’intervenant {nm}',{nm:h.by.slice(7)}))} : ${esc(t(h.note.slice(9)))}</div>`;
 }
@@ -572,6 +656,14 @@ $('stb').addEventListener('click',async e=>{
   busy=false;refresh();
 });
 
+function evidenceCell(r){            // note, end-of-job evidence and report, on as few lines as possible
+  const list=r.completionProofs||[],wait=list.find(p=>p.status==='new'),lbl={accepted:'Acceptée',refused:'Refusée',new:'À vérifier'};
+  const btn=(a,k,txt,title,cls='',extra='')=>`<button class="btn sm ${cls}" data-a="${a}" data-k="${esc(k)}" title="${esc(title)}" aria-label="${esc(title)}"${extra}>${txt}</button>`;
+  const proofs=list.map((p,i)=>btn('completionProof',p.id,i+1,t('Voir preuve')+' '+(i+1)+' · '+t(lbl[p.status]||lbl.new)+(p.reviewNote?' · '+p.reviewNote:''),'st-'+esc(p.status))).join('');
+  const review=wait?btn('completionReview',wait.id,'✓',t('Accepter le dossier'),'p',' data-status="accepted"')+btn('completionReview',wait.id,'✕',t('Refuser le dossier'),'',' data-status="refused"'):'';
+  const notes=[r.note,r.completionNote].filter(Boolean).map(x=>`<div class="sub clip" title="${esc(x)}">${esc(x)}</div>`).join('');
+  return `<div class="ev">${btn('note',r.id,r.note?'✎':'＋',t(r.note?'Note ✎':'Note@btn'))}${proofs?'<span>📎</span>'+proofs:''}</div><div class="ev">${review}${btn('archive',r.id,'📄 PDF',t('Créer archive PDF'))}</div>${notes}`;
+}
 function renderReq(){
   const q=$('rq').value.trim().toLowerCase();
   const nProof=reqs.filter(toCheck).length,nOffer=reqs.filter(hasOffer).length;
@@ -582,7 +674,7 @@ function renderReq(){
   const rows=reqs.filter(r=>(!rFilter||(rFilter==='proof'?toCheck(r):rFilter==='offer'?hasOffer(r):r.status===rFilter))&&(!sf.value||(sf.value==='-'?!r.station:r.station&&r.station.id===sf.value))
     &&(!q||[r.ref,r.payer.nm,r.payer.ph,r.payer.pl,r.payer.code].some(v=>(v||'').toLowerCase().includes(q))));
   visReq=rows.map(r=>r.id);
-  if(!rows.length){$('rb').innerHTML=`<tr><td colspan="12" class="empty">${esc(t('Aucune demande pour le moment.'))}</td></tr>`;bulkReq();return}
+  if(!rows.length){$('rb').innerHTML=`<tr><td colspan="13" class="empty">${esc(t('Aucune demande pour le moment.'))}</td></tr>`;bulkReq();return}
   $('rb').innerHTML=rows.map(r=>{
     const p=r.payer,pay=r.payment,lc=r.location;
     const who=p.type==='subscriber'?`<span class="tag">${esc(t('Abonné'))} ${esc(p.code)}</span>${p.formula?`<br><span class="sub">${esc(tl(L.form,p.formula))}</span>`:''}`:`<span class="tag g">${esc(t('Invité'))}</span>`;
@@ -595,13 +687,14 @@ function renderReq(){
       <td>${who}<br><b>${esc(p.nm)}</b><br><a href="tel:${esc(p.ph)}">${esc(p.ph)}</a><br><span class="sub">${esc(p.pl)} · ${esc(tl(L.veh,p.vt))}</span>${histBtns(r)}</td>
       <td>${payCell}</td>
       <td><select class="st" data-a="status" data-k="${esc(r.id)}">${REQ_ORDER.map(s=>`<option value="${s}"${s===r.status?' selected':''}${canMove(r.status,s)?'':' disabled'}>${esc(tl(L.rst,s))}</option>`).join('')}</select>${r.feedback?`<div style="margin-top:5px">${rateTag(r.feedback.rating)}</div>`:''}${cancelInfo(r)}${refusedInfo(r)}</td>
-      <td>${drvSelect(r)}${acceptInfo(r)}${offersInfo(r)}</td>
+      <td>${drvSelect(r)}${acceptInfo(r)}${offersInfo(r,false)}</td>
+      <td>${bcastSel(r)}${bcastBox(r)}${bcastReplies(r)}${offersInfo(r,true)}</td>
       <td>${staSelect(r)}</td>
       <td><input class="eta" type="number" min="0" max="600" value="${r.etaMin==null?'':r.etaMin}" data-a="eta" data-k="${esc(r.id)}" aria-label="${esc(t('ETA (min)'))}"></td>
       <td>${lc?`<a target="_blank" rel="noopener" href="${esc(mapUrl(lc.lat,lc.lng))}">${esc(t('Carte'))}</a>${lc.acc?`<br><span class="sub">±${esc(lc.acc)} m</span>`:''}`:`<span class="sub">${esc(t('Non partagée'))}</span>`}</td>
-      <td><button class="btn sm" data-a="note" data-k="${esc(r.id)}">${esc(t(r.note?'Note ✎':'Note@btn'))}</button>${r.note?`<div class="sub" style="max-width:160px">${esc(r.note)}</div>`:''}</td>
+      <td>${evidenceCell(r)}</td>
     </tr>`}).join('');
-  bulkReq();
+  bulkReq();drawOfferDlg();
 }
 function bulkReq(){
   [...selReq].forEach(id=>{if(!reqs.some(r=>r.id===id))selReq.delete(id)});
@@ -629,6 +722,10 @@ $('rb').addEventListener('change',e=>{
 $('rsta').onchange=()=>renderReq();
 $('rb').addEventListener('click',e=>{
   const b=e.target.closest('button[data-a]');if(!b)return;
+  if(b.dataset.a==='completionProof')return openCompletionProof(b.dataset.k);
+  if(b.dataset.a==='completionReview')return reviewCompletionProof(b.dataset.k,b.dataset.status);
+  if(b.dataset.a==='archive')return openRequestArchive(b.dataset.k);
+  if(b.dataset.a==='offerList'){offerDlg=b.dataset.k;drawOfferDlg();if(offerDlg)$('dlg').showModal();return}
   if(b.dataset.a==='offerOk')return decideOffer(b.dataset.k,'accepted');
   if(b.dataset.a==='offerNo')return decideOffer(b.dataset.k,'refused');
   if(b.dataset.a==='goSta'){selTab('sta');render();return}
@@ -637,9 +734,95 @@ $('rb').addEventListener('click',e=>{
   if(b.dataset.a==='proof')showProofs('request',b.dataset.k);
   if(b.dataset.a==='note'){const r=reqs.find(x=>x.id===b.dataset.k);const v=prompt(t('Note interne (500 caractères max)'),r.note||'');if(v!==null)patchReq(b.dataset.k,{note:v},'Note enregistrée')}
 });
+async function openCompletionProof(id){
+  try{const r=await api('GET','/completion-proofs/'+encodeURIComponent(id));const blob=await r.blob();const u=URL.createObjectURL(blob);const w=window.open(u,'_blank');if(!w)toast('Autorisez les fenêtres contextuelles pour voir la preuve');setTimeout(()=>URL.revokeObjectURL(u),60000)}catch(e){toast(fail(e))}
+}
+async function reviewCompletionProof(id,status){
+  const note=status==='refused'?prompt(t('Motif du refus (facultatif)')):null;
+  if(status==='refused'&&note===null)return;
+  try{await json('PATCH','/completion-proofs/'+encodeURIComponent(id),{status,...(note?{note}:{})});toast(t(status==='accepted'?'Preuve acceptée':'Preuve refusée — l’intervenant peut la renvoyer'));refresh()}
+  catch(e){toast(fail(e))}
+}
+async function openRequestArchive(id){               // one-page A4 intervention report
+  const r=reqs.find(x=>x.id===id);if(!r)return;
+  const w=window.open('','_blank');if(!w)return toast(t('Autorisez les fenêtres contextuelles pour créer l’archive'));
+  const h=v=>String(v==null||v===''?'—':v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const dt=v=>v?new Date(v).toLocaleString('fr-DZ',{dateStyle:'short',timeStyle:'short',hourCycle:'h23'}):'—';
+  const FR={fault:{flat:'Crevaison',batt:'Batterie',fuel:'Carburant',mech:'Mécanique',elec:'Électricité',tow:'Remorquage',other:'Autre'},
+    veh:{car:'Voiture',suv:'4x4 / SUV',van:'Utilitaire',truck:'Camion',bus:'Bus'},
+    st:{new:'Nouvelle',assigned:'Assignée',enroute:'En route',arrived:'Sur place',done:'Terminée',cancelled:'Annulée'},
+    pm:{cash:'Espèces',baridi:'Baridi Mob',dahabia:'Carte Dahabia',cib:'Carte CIB'},
+    pay:{pending:'À encaisser',paid:'Payé',failed:'Échec'},ev:{new:'À vérifier',accepted:'Acceptée',refused:'Refusée'}};
+  const fr=(m,k)=>(FR[m]&&FR[m][k])||k;
+  const dataUrl=blob=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(blob)});
+  const p=r.payer||{},pay=r.payment,proofs=r.completionProofs||[];
+  let images=[],logo='',co={},customerProofs=[];
+  const replies=r.broadcastReplies||[],photoReplies=replies.filter(x=>x.hasPhoto);
+  try{customerProofs=await json('GET','/proofs?requestId='+encodeURIComponent(r.id));}catch(e){customerProofs=[]}
+  try{
+    const customerImages=await Promise.all(customerProofs.map(async x=>({...x,kind:'Preuve de paiement du client',createdAt:x.at,data:await dataUrl(await(await api('GET','/proofs/'+encodeURIComponent(x.id))).blob())})));
+    const completionImages=await Promise.all(proofs.map(async x=>({...x,kind:'Preuve de fin d’intervention',data:await dataUrl(await(await api('GET','/completion-proofs/'+encodeURIComponent(x.id))).blob())})));
+    // Prioritize customer-submitted payment evidence, then add the most recent completion evidence.
+    const replyImages=await Promise.all(photoReplies.slice(0,2).map(async x=>({mime:'image/jpeg',kind:'Photo — '+x.name,label:x.available?'Disponible':'Non disponible',createdAt:x.at,data:await dataUrl(await(await api('GET','/broadcast-replies/'+encodeURIComponent(x.id)+'/photo')).blob())})));
+    const first=[...customerImages,...replyImages].slice(0,5),left=5-first.length;
+    images=[...first,...(left?completionImages.slice(-left):[])];
+  }catch(e){w.close();return toast(fail(e))}
+  try{co=(await(await fetch('/api/config')).json()).company||{}}catch(e){}
+  try{logo=co.logoPdf||await dataUrl(await(await fetch('/logo.png')).blob())}catch(e){}
+
+  const hist=(r.history||[]),done=[...hist].reverse().find(x=>x.status==='done');
+  const sta=r.station&&r.station.nm;
+  const summary=`Le ${dt(r.createdAt)}, ${p.nm||'le client'} a demandé une assistance pour une panne de type « ${fr('fault',r.fault)} » sur un véhicule ${fr('veh',p.vt)||''} immatriculé ${p.pl||'—'}. `
+    +`${r.driverName?'L’intervenant '+r.driverName:'Un intervenant'}${sta?', rattaché à la station '+sta+',':''} a été chargé de la mission. `
+    +(r.status==='done'?`L’intervention a été clôturée${done?' le '+dt(done.at):''}. `:`Statut actuel : ${fr('st',r.status)}. `)
+    +`${customerProofs.length+proofs.length} justificatif(s) joint(s) au dossier, dont ${customerProofs.length} preuve(s) de paiement envoyée(s) par le client.`;
+  const rows=list=>list.map(([k,v])=>`<tr><th>${h(k)}</th><td>${h(v)}</td></tr>`).join('');
+  const table=(title,list)=>`<div><h2>${title}</h2><table class="kv">${rows(list)}</table></div>`;
+  // the timeline keeps the first step and the latest ones so that the report stays on one page
+  const steps=hist.length>7?[hist[0],...hist.slice(-6)]:hist;
+  const cut=(v,n)=>v&&v.length>n?v.slice(0,n-1)+'…':v;
+  const stepRows=steps.map(x=>`<tr><td>${h(dt(x.at))}</td><td>${h(fr('st',x.status))}</td><td>${h(x.by)}</td><td>${h(cut(x.note,90))}</td></tr>`).join('');
+  const shown=images,more=customerProofs.length+proofs.length+photoReplies.length-shown.length;
+  const evid=shown.map((x,i)=>`<td>${x.mime==='application/pdf'?`<a class="doc" href="${x.data}" download="${h(r.ref)}-preuve-${i+1}.pdf">Document PDF</a>`:`<img src="${x.data}" alt="Preuve ${i+1}">`}<div><b>${h(x.kind||'Justificatif')}</b><br>Preuve ${i+1} · ${h(x.label||fr('ev',x.status))}<br>${h(dt(x.createdAt||x.at))}</div></td>`).join('');
+  const contact=[co.address||'Adresse : ……………………………',co.phone?'Tél. : '+co.phone:'Tél. : ………………………',co.email,co.rc?'RC : '+co.rc:'',co.nif?'NIF : '+co.nif:''].filter(Boolean).map(h).join(' &nbsp;•&nbsp; ');
+
+  w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${h(r.ref)} — Rapport d’intervention S.C.R.V</title><style>
+@page{size:A4;margin:0}*{box-sizing:border-box}
+body{margin:0;background:#777;font:10px/1.4 Arial,Helvetica,sans-serif;color:#1c2621;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;height:296mm;margin:12px auto;background:#fff;padding:11mm 13mm 9mm;display:flex;flex-direction:column;overflow:hidden}
+.body{flex:1;min-height:0;overflow:hidden}
+header{display:flex;align-items:center;gap:12px;border-bottom:3px solid #146c43;padding-bottom:8px}
+header img{width:20mm;height:20mm;object-fit:contain}header .co{flex:1}header .co b{font-size:20px;color:#146c43}header .co div{font-size:11px}
+.ref{text-align:right}.ref b{font-size:16px;display:block}
+h1{font-size:14px;text-align:center;text-transform:uppercase;letter-spacing:1.5px;margin:9px 0 6px}
+h2{font-size:10px;text-transform:uppercase;color:#146c43;border-bottom:1px solid #146c43;margin:9px 0 4px;padding-bottom:2px}
+p{margin:0;text-align:justify}.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+table{width:100%;border-collapse:collapse}th,td{border:1px solid #cfd8d2;padding:2.5px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+th{background:#eef4f0;font-weight:600}.kv th{width:36%}
+.ev{table-layout:fixed}.ev td{text-align:center;font-size:8.5px;color:#4a5a52}.ev img{width:100%;height:30mm;object-fit:contain}
+.doc{display:flex;height:30mm;align-items:center;justify-content:center;font-size:11px;color:#146c43}
+.sign{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:8px}.sign div{border:1px solid #cfd8d2;height:18mm;padding:3px 6px;font-weight:600}
+footer{border-top:2px solid #146c43;padding-top:5px;text-align:center;font-size:9px;color:#3c4a43}
+.bar{position:sticky;top:0;text-align:center;padding:8px;background:#333}.bar button{font:600 13px Arial;padding:7px 18px;cursor:pointer}
+@media print{.bar{display:none}body{background:#fff}.page{margin:0}}
+</style></head><body><div class="bar"><button onclick="window.print()">Imprimer / Enregistrer en PDF</button></div>
+<div class="page"><header>${logo?`<img src="${logo}" alt="S.C.R.V">`:''}<div class="co"><b>S.C.R.V</b><div>${h(co.tagline||'Assistance et réparation de véhicules · Autoroute Est-Ouest')}</div><div dir="rtl" lang="ar" style="text-align:left">${h(co.nameAr||'مؤسسة الرفيق لتصليح المركبات')}</div></div><div class="ref"><b>${h(r.ref)}</b>Édité le ${h(dt(new Date()))}</div></header>
+<div class="body"><h1>Rapport d’intervention</h1>
+<h2>Résumé du dossier</h2><p>${h(summary)}</p>
+<div class="cols">${table('Client et véhicule',[['Nom',p.nm],['Téléphone',p.ph],['Véhicule',fr('veh',p.vt)],['Immatriculation',p.pl],['Type de client',p.type==='subscriber'?'Abonné '+(p.code||''):'Non abonné']])}
+${table('Intervention',[['Panne',fr('fault',r.fault)],['Demande',dt(r.createdAt)],['Statut',fr('st',r.status)],['Intervenant',r.driverName],['Station',sta]])}
+${table('Paiement',pay?[['Mode',fr('pm',pay.method)],['Montant',pay.amount==null?'':pay.amount+' DA'],['État',fr('pay',pay.status)]]:[['Mode','Inclus dans l’abonnement']])}
+${table('Observations',[['Intervenant',cut(r.completionNote,220)],['Administration',cut(r.note,220)],...(r.broadcastCatNm?[['Broadcast',r.broadcastCatNm+(r.broadcastNote?' : '+r.broadcastNote:'')]]:[]),...(replies.length?[['Réponses services',cut(replies.map(x=>x.name+' : '+(x.available?'disponible':'non disponible')+(x.note?' ('+x.note+')':'')).join(' ; '),300)]]:[]),['Avis client',r.feedback?r.feedback.rating+' / 10':'']])}</div>
+${stepRows?`<h2>Déroulement</h2><table><tr><th>Date</th><th>Étape</th><th>Par</th><th>Note</th></tr>${stepRows}</table>`:''}
+<h2>Justificatifs client et intervention${more>0?` (${shown.length} affichés sur ${customerProofs.length+proofs.length+photoReplies.length})`:''}</h2>${evid?`<table class="ev"><tr>${evid}</tr></table>`:'<p>Aucun justificatif.</p>'}
+<div class="sign"><div>Intervenant</div><div>Client</div><div>Cachet et visa S.C.R.V</div></div></div>
+<footer><b>S.C.R.V</b> &nbsp;•&nbsp; ${contact}</footer></div></body></html>`);
+  w.document.close();
+}
 async function decideOffer(id,status){
-  const r=reqs.find(x=>(x.offers||[]).some(o=>String(o.id)===String(id)));
-  try{const nr=await json('PATCH','/offers/'+encodeURIComponent(id),{status});if(r)Object.assign(r,nr);toast(t(status==='accepted'?'Proposition acceptée — intervenant assigné':'Proposition refusée'))}
+  const btns=[...document.querySelectorAll('#rb [data-a^="offer"],#dbody [data-a^="offer"]')].filter(b=>b.dataset.k===String(id));
+  btns.forEach(b=>{b.disabled=true;if(b.dataset.a===(status==='accepted'?'offerOk':'offerNo'))b.textContent='⏳ '+b.textContent.slice(2)});
+  try{const nr=await json('PATCH','/offers/'+encodeURIComponent(id),{status});const r=reqs.find(x=>x.id===nr.id);if(r)Object.assign(r,nr);toast(t(status==='accepted'?'Proposition acceptée — intervenant assigné':'Proposition refusée'))}
   catch(e){toast(RERR[e.message]?t(RERR[e.message]):fail(e))}
   render();busy=false;refresh();
 }
@@ -811,6 +994,135 @@ function editDrv(d){
   },DERR);
 }
 
+/* ---- broadcast helpers ---- */
+const bcDraft=new Map();                           // message being written, kept while the table is redrawn
+const isClosed=r=>['done','cancelled'].includes(r.status);
+const isBcNote=h=>String(h.note||'').startsWith('📣');
+const bcKinds=()=>[['intervention',t('Intervenants Broadcast')],['service',t('Services Broadcast')]];
+function bcastSel(r){
+  if(!bcastCats.length)return '<span class="sub">—</span>';
+  if(isClosed(r))bcDraft.delete(r.id);
+  const d=bcDraft.get(r.id),cur=d?d.cat:r.broadcastCategoryId;
+  const groups=bcKinds().map(([k,label])=>{const list=bcastCats.filter(c=>(c.kind||'intervention')===k);
+    return list.length?'<optgroup label="'+esc(label)+'">'+list.map(c=>'<option value="'+esc(c.id)+'"'+(cur===c.id?' selected':'')+'>'+esc(c.nm)+'</option>').join('')+'</optgroup>':''}).join('');
+  return '<select class="st" data-a="bcast" data-k="'+esc(r.id)+'" aria-label="'+esc(t('Broadcast'))+'"'+(isClosed(r)?' disabled':'')+'><option value="">—</option>'+groups+'</select>';
+}
+function bcastBox(r){
+  const d=bcDraft.get(r.id);
+  if(!d){
+    if(!r.broadcastCategoryId||isClosed(r))return r.broadcastNote?`<div class="sub clip" title="${esc(r.broadcastNote)}">📣 ${esc(r.broadcastNote)}</div>`:'';
+    // the category is already chosen: choosing it again changes nothing in the list, so this button opens the box
+    return `${r.broadcastNote?`<div class="sub clip" title="${esc(r.broadcastNote)}">📣 ${esc(r.broadcastNote)}</div>`:''}<button class="btn sm" data-a="bcOpen" data-k="${esc(r.id)}">📣 ${esc(t(r.broadcastNote?'Nouveau message':'Écrire un message'))}</button>`;
+  }
+  return `<div style="margin-top:4px;max-width:240px"><textarea class="inp" data-bc="${esc(r.id)}" maxlength="300" rows="2" style="width:100%;resize:vertical" placeholder="${esc(t('Décrivez le problème en quelques mots'))}">${esc(d.text)}</textarea>
+    ${r.driverId&&(bcastCats.find(c=>c.id===d.cat)||{}).kind!=='service'?`<div class="sub">${esc(t('Déjà assignée : retirez l’intervenant pour que d’autres puissent se proposer.'))}</div>`:''}
+    <div class="acts"><button class="btn sm p" data-a="bcSend" data-k="${esc(r.id)}">📣 ${esc(t('Diffuser'))}</button><button class="btn sm" data-a="bcCancel" data-k="${esc(r.id)}">${esc(t('Annuler'))}</button></div></div>`;
+}
+function bcastReplies(r){
+  return (r.broadcastReplies||[]).map(x=>{const old=r.broadcastAt&&Date.parse(x.at)<Date.parse(r.broadcastAt);
+    return `<div class="sub" style="margin-top:4px;max-width:240px${old?';opacity:.55':''}"${old?` title="${esc(t('Réponse à un ancien message'))}"`:''}>${x.available?'✅':'❌'} <b>${esc(x.name)}</b> · <a href="tel:${esc(x.ph)}">${esc(x.ph)}</a>${x.note?'<br>'+esc(x.note):''}${x.hasPhoto?` <button class="btn sm" data-a="bcPhoto" data-k="${esc(x.id)}">📷 ${esc(t('Photo'))}</button>`:''}</div>`}).join('');
+}
+$('rb').addEventListener('click',async e=>{
+  const o=e.target.closest('button[data-a="bcOpen"]'),p=e.target.closest('button[data-a="bcPhoto"]');
+  if(o){const r=reqs.find(x=>x.id===o.dataset.k);if(!r)return;bcDraft.set(r.id,{cat:r.broadcastCategoryId,text:r.broadcastNote||''});o.blur();renderReq();
+    const box=[...$('rb').querySelectorAll('textarea[data-bc]')].find(x=>x.dataset.bc===r.id);if(box)box.focus()}
+  if(p){try{const u=URL.createObjectURL(await(await api('GET','/broadcast-replies/'+encodeURIComponent(p.dataset.k)+'/photo')).blob());
+    if(!window.open(u,'_blank'))toast('Autorisez les fenêtres contextuelles pour voir la preuve');setTimeout(()=>URL.revokeObjectURL(u),60000)}catch(err){toast(fail(err))}}
+});
+$('rb').addEventListener('input',e=>{const d=e.target.dataset.bc&&bcDraft.get(e.target.dataset.bc);if(d)d.text=e.target.value});
+$('rb').addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-a="bcSend"],button[data-a="bcCancel"]');if(!b)return;
+  const id=b.dataset.k,d=bcDraft.get(id);if(!d)return;
+  if(b.dataset.a==='bcCancel'){bcDraft.delete(id);renderReq();return}
+  b.disabled=true;
+  try{
+    const nr=await json('PATCH','/requests/'+encodeURIComponent(id),{broadcastCategoryId:d.cat,broadcastNote:d.text.trim()});
+    const r=reqs.find(x=>x.id===id);if(r)Object.assign(r,nr);
+    bcDraft.delete(id);toast(t('Demande diffusée'));
+  }catch(err){toast(RERR[err.message]?t(RERR[err.message]):fail(err))}
+  renderReq();busy=false;refresh();
+});
+function renderBcast(){
+  const tb=$('bcb');
+  const categoryCard=$('bcNm').closest('.card');
+  if(categoryCard)categoryCard.classList.toggle('hide',isSt());
+  const kindNew=$('bKindNew').value;
+  const specHtml=(selected=[])=>bcastCats.filter(c=>(c.kind||'intervention')===kindNew).map(c=>`<label style="display:inline-flex;gap:4px;align-items:center;font-size:.85em"><input type="checkbox" value="${esc(c.id)}" ${selected.includes(c.id)?'checked':''}>${esc(c.nm)}</label>`).join('');
+  const spec=$('bSpecNew'),specKey=specHtml();     // redraw only when the categories change, and keep the ticks
+  if(spec.dataset.h!==specKey){const picked=[...spec.querySelectorAll('input:checked')].map(x=>x.value);spec.innerHTML=specHtml(picked);spec.dataset.h=specKey}
+  const stationSelect=$('bStationNew'),stationWas=stationSelect.value;
+  if(isSt()){
+    stationSelect.innerHTML=`<option value="${esc(me.station.id)}">${esc(me.station.nm)}</option>`;
+    stationSelect.disabled=true;
+  }else{
+    stationSelect.disabled=false;
+    stationSelect.innerHTML='<option value="">Toutes les stations / non affecté</option>'+stas.map(s=>`<option value="${esc(s.id)}">${esc(s.nm)}</option>`).join('');
+    if(stas.some(s=>s.id===stationWas))stationSelect.value=stationWas;
+  }
+  const bp=$('bProfiles');
+  $('bProfileAdd').classList.toggle('hide',!hasPerm('bcast','create'));
+  ['bn','bp','bk','bStationNew'].forEach(id=>$(id).disabled=!hasPerm('bcast','create') || (id==='bStationNew'&&isSt()));
+  const stationCell=d=>isSt()?`<span>${esc(d.stationNm||me.station.nm||'—')}</span>`:`<select class="st" data-ba="station" data-k="${esc(d.id)}" aria-label="Station" ${hasPerm('bcast','edit')?'':'disabled'}><option value="">Toutes les stations / non affecté</option>${stas.map(s=>`<option value="${esc(s.id)}" ${d.stationId===s.id?'selected':''}>${esc(s.nm)}</option>`).join('')}</select>`;
+  bp.innerHTML=bdrvs.length?bdrvs.map(d=>{const actions=(hasPerm('bcast','edit')?`<button class="btn sm" data-ba="pin" data-k="${d.id}">Nouveau PIN</button><button class="btn sm" data-ba="toggle" data-k="${d.id}">${d.active?'Désactiver':'Réactiver'}</button><button class="btn sm" data-ba="edit" data-k="${d.id}">Modifier</button>`:'')+(hasPerm('bcast','delete')?`<button class="btn sm d" data-ba="del" data-k="${d.id}">Supprimer</button>`:'');return `<tr><td><b>${esc(d.nm)}</b></td><td><a href="tel:${esc(d.ph)}">${esc(d.ph)}</a></td><td>${stationCell(d)}</td><td>${bcKinds().filter(([k])=>(d.categories||[]).some(id=>bcastCats.some(c=>c.id===id&&(c.kind||'intervention')===k))).map(([k])=>`<span class="tag ${k==='service'?'w':''}">${esc(t(k==='service'?'Service':'Intervention'))}</span>`).join(' ')||'—'}</td><td>${(d.categories||[]).map(id=>esc((bcastCats.find(c=>c.id===id)||{}).nm||'')).filter(Boolean).join(', ')||'—'}</td><td>${d.openJobs}</td><td>${d.doneJobs}</td><td>${d.initiatives||0}</td><td><span class="tag ${d.active?'':'g'}">${d.active?'Actif':'Inactif'}</span></td><td><div class="acts">${actions||'—'}</div></td></tr>`}).join(''):'<tr><td colspan="10" class="empty">Aucun compte Broadcast. Créez le premier ci-dessus.</td></tr>';
+  if(!bcastCats.length){tb.innerHTML='<tr><td colspan="4" class="empty">'+esc(t('Aucune catégorie. Ajoutez la première ci-dessus.'))+'</td></tr>';return}
+  const drvCount=c=>bdrvs.filter(d=>(d.categories||[]).includes(c.id)).length;
+  tb.innerHTML=bcastCats.map(c=>'<tr><td><b>'+esc(c.nm)+'</b> <span class="tag '+(c.kind==='service'?'w':'g')+'">'+esc(t(c.kind==='service'?'Service':'Intervention'))+'</span></td><td>'+c.ord+'</td><td>'+drvCount(c)+'</td><td><div class="acts"><button class="btn sm" data-a="bcEdit" data-k="'+esc(c.id)+'">'+esc(t('Modifier'))+'</button><button class="btn sm d" data-a="bcDel" data-k="'+esc(c.id)+'">'+esc(t('Supprimer'))+'</button></div></td></tr>').join('');
+}
+$('bKindNew').onchange=()=>renderBcast();
+$('bcAdd').onclick=async()=>{
+  const nm=$('bcNm').value.trim();if(!nm)return toast(t('Le nom est requis'));
+  try{await json('POST','/broadcast-categories',{nm,ord:bcastCats.length+1,kind:$('bcKind').value});$('bcNm').value='';toast(t('Catégorie ajoutée'))}catch(e){toast(fail(e))}
+  busy=false;refresh();
+};
+$('bcb').addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;
+  const c=bcastCats.find(x=>x.id===b.dataset.k);if(!c)return;
+  if(b.dataset.a==='bcEdit'){
+    const opt=(v,l)=>`<option value="${v}"${(c.kind||'intervention')===v?' selected':''}>${esc(t(l))}</option>`;
+    return openEdit(t('Modifier'),[{label:'Nom de la catégorie',value:c.nm},{label:'Ordre',value:c.ord,type:'number'},{label:'Type',html:opt('intervention','Intervention')+opt('service','Service')}],
+      async([nm,ord,kind])=>{await json('PATCH','/broadcast-categories/'+c.id,{nm:nm.trim(),ord:parseInt(ord,10)||c.ord,kind});toast(t('Catégorie modifiée'))});
+  }
+  if(b.dataset.a==='bcDel'){
+    if(!confirm(t('Supprimer la catégorie « {nm} » ?',{nm:c.nm})))return;
+    try{await json('DELETE','/broadcast-categories/'+c.id);toast(t('Catégorie supprimée'))}catch(e){toast(fail(e))}
+  }
+  busy=false;refresh();
+});
+$('bProfileAdd').onclick=async()=>{
+  const cats=[...$('bSpecNew').querySelectorAll('input:checked')].map(x=>x.value);
+  const payload={nm:$('bn').value,ph:$('bp').value,pin:$('bk').value,categories:cats};
+  if(!isSt())payload.stationId=$('bStationNew').value||null;
+  try{await json('POST','/broadcast-drivers',payload);['bn','bp','bk','bStationNew'].forEach(id=>{if(!$(id).disabled)$(id).value=''});$('bSpecNew').querySelectorAll('input').forEach(x=>x.checked=false);toast('Compte Broadcast créé')}catch(e){toast(DERR[e.message]?t(DERR[e.message]):fail(e))}
+  busy=false;refresh();
+};
+$('bProfiles').addEventListener('change',async e=>{
+  if(e.target.dataset.ba!=='station')return;
+  const d=bdrvs.find(x=>x.id===e.target.dataset.k);if(!d)return;
+  try{await json('PATCH','/broadcast-drivers/'+d.id,{stationId:e.target.value||null});toast('Station enregistrée');}
+  catch(err){toast(fail(err));}
+  busy=false;refresh();
+});
+$('bProfiles').addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-ba]');if(!b)return;const d=bdrvs.find(x=>x.id===b.dataset.k);if(!d)return;
+  try{
+    if(b.dataset.ba==='pin'){const pin=prompt('Nouveau PIN (6 à 8 chiffres)');if(pin===null)return;await json('PATCH','/broadcast-drivers/'+d.id,{pin});toast('PIN modifié')}
+    if(b.dataset.ba==='toggle'){await json('PATCH','/broadcast-drivers/'+d.id,{active:!d.active});toast('Statut mis à jour')}
+    if(b.dataset.ba==='edit'){const nm=prompt('Nom',d.nm);if(nm===null)return;const ph=prompt('Téléphone',d.ph);if(ph===null)return;const selectedNames=(d.categories||[]).map(id=>(bcastCats.find(c=>c.id===id)||{}).nm).filter(Boolean);const catsText=prompt('Spécialités (séparez les noms par des virgules) : '+bcastCats.map(c=>c.nm).join(', '),selectedNames.join(', '));if(catsText===null)return;const wanted=catsText.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);const cats=bcastCats.filter(c=>wanted.includes(c.nm.toLowerCase())).map(c=>c.id);await json('PATCH','/broadcast-drivers/'+d.id,{nm,ph,categories:cats});toast('Compte modifié')}
+    if(b.dataset.ba==='del'){if(!confirm('Supprimer ce compte Broadcast ?'))return;await json('DELETE','/broadcast-drivers/'+d.id);toast('Compte supprimé')}
+  }catch(err){toast(DERR[err.message]?t(DERR[err.message]):fail(err))}busy=false;refresh();
+});
+/* broadcast change on request row */
+$('rb').addEventListener('change',function(e){
+  if(e.target.dataset.a!=='bcast')return;
+  const id=e.target.dataset.k,cat=e.target.value,r=reqs.find(x=>x.id===id);if(!r)return;
+  e.target.blur();
+  if(!cat){bcDraft.delete(id);if(r.broadcastCategoryId)patchReq(id,{broadcastCategoryId:null},'Broadcast retiré');else renderReq();return}
+  const old=bcDraft.get(id);
+  bcDraft.set(id,{cat,text:old?old.text:''});renderReq();          // nothing is sent before « Diffuser »
+  const box=[...$('rb').querySelectorAll('textarea[data-bc]')].find(x=>x.dataset.bc===id);if(box)box.focus();
+},true);
+
+
 /* ---- overview ---- */
 const ST_COL={new:'#e5533d',assigned:'#e3a712',enroute:'#ef7d22',arrived:'#8b6fd8',done:'#2f9e6b',cancelled:'#8d93a0'};
 const PAL=['#3fae77','#4f8ef7','#e3a712','#ef7d22','#8b6fd8','#e5533d','#2bb3c0'];
@@ -908,7 +1220,7 @@ async function showHistory(by,key){
 $('dlg').addEventListener('close',()=>$('dlg').classList.remove('wide'));
 
 /* ---- feedback + timings, sortable ---- */
-let fbFilter='rated',fbData=null,fbSort={key:'recent',dir:-1},rkSort={key:'total',dir:1};
+let fbFilter='rated',fbKind='customer',fbData=null,fbSort={key:'recent',dir:-1},rkSort={key:'total',dir:1};
 function dur(a,b){if(!a||!b)return null;const ms=Date.parse(b)-Date.parse(a);return ms>=0?ms:null}
 function fmtDur(ms){if(ms==null)return '–';const s=Math.round(ms/1000);if(s<60)return t('{n} s',{n:s});const m=Math.round(s/60);if(m<60)return t('{n} min',{n:m});return t('{h} h {m} min',{h:Math.floor(m/60),m:String(m%60).padStart(2,'0')})}
 const avgMs=a=>{const v=a.filter(x=>x!=null);return v.length?v.reduce((x,y)=>x+y,0)/v.length:null};
@@ -935,7 +1247,10 @@ async function renderFb(){
   FB_MAX=fbData.fbMax||10;drawFb();
 }
 function drawFb(){
-  const all=fbData.rows,rated=all.filter(r=>r.rating!=null),done=all.filter(r=>r.status==='done');
+  const all0=fbData.rows;const all=all0.filter(r=>fbKind==='broadcast'?!!r.isBroadcast:!r.isBroadcast);const rated=all.filter(r=>r.rating!=null),done=all.filter(r=>r.status==='done');
+  chips($('fbKind'),[['customer','Avis clients',fbData.rows.filter(r=>!r.isBroadcast).length],['broadcast','Broadcast',fbData.rows.filter(r=>r.isBroadcast).length]],fbKind,v=>{fbKind=v;drawFb()});
+  const btypes=[...new Set(fbData.rows.filter(r=>r.isBroadcast).map(r=>r.broadcastType).filter(Boolean))].sort();const bs=$('fbBType'),prev=bs.value;bs.innerHTML='<option value=>Tous les types Broadcast</option>'+btypes.map(x=>'<option value=+esc(x)+>'+esc(x)+'</option>').join('');bs.value=btypes.includes(prev)?prev:'';if(fbKind==='broadcast'&&bs.value){}
+  if(fbKind==='broadcast'&&bs.value) { /* type-specific filter applied below */ }
   const avg=rated.length?(rated.reduce((a,r)=>a+r.rating,0)/rated.length).toFixed(1):'–';
   $('fbc').innerHTML=`
    <div class="card"><h2>${esc(t('Note moyenne'))}</h2><div class="big">${esc(avg)}<span class="sub"> / ${FB_MAX}</span></div><div class="sub">${esc(t('{n} avis client',{n:rated.length}))}</div></div>
@@ -956,7 +1271,7 @@ function drawFb(){
   const names=[...new Set(all.map(r=>r.driverName).filter(Boolean))].sort(),sel=$('fbDrv');
   const want=[lang,...names].join('|');if(sel.dataset.k!==want){const cur=sel.value;sel.innerHTML=`<option value="">${esc(t('Tous les intervenants'))}</option>`+names.map(n=>`<option>${esc(n)}</option>`).join('');sel.value=names.includes(cur)?cur:'';sel.dataset.k=want}
   $('fbSort').value=fbSort.key in {recent:1,rating:1,wait:1,go:1,trip:1,ets:1,total:1}?fbSort.key:$('fbSort').value;
-  let rows=fbFilter==='rated'?rated:done;if(sel.value)rows=rows.filter(r=>r.driverName===sel.value);
+  let rows=fbFilter==='rated'?rated:done;if(fbKind==='broadcast'&&$('fbBType').value)rows=rows.filter(r=>r.broadcastType===$('fbBType').value);if(sel.value)rows=rows.filter(r=>r.driverName===sel.value);
   rows=sortBy(rows,fbSort);markHead('fbT',fbSort);
   if(!rows.length){$('fbb').innerHTML=`<tr><td colspan="11" class="empty">${esc(t(fbFilter==='rated'?'Aucun avis pour le moment. Les clients peuvent noter une intervention terminée depuis l’écran de suivi.':'Aucune intervention terminée.'))}</td></tr>`;return}
   $('fbb').innerHTML=rows.map(r=>`<tr>
@@ -971,7 +1286,7 @@ function drawFb(){
 headSort('fbT',fbSort,()=>{if(fbData)drawFb()});
 headSort('rkT',rkSort,()=>{if(fbData)drawFb()});
 $('fbSort').addEventListener('change',e=>{fbSort.key=e.target.value;fbSort.dir=DEFDIR[e.target.value]||1;drawFb()}); // same object: the column headers share it
-$('fbDrv').addEventListener('change',()=>drawFb());
+$('fbDrv').addEventListener('change',()=>drawFb());$('fbBType').addEventListener('change',()=>drawFb());
 
 /* ---- online payments ---- */
 let pFilter='';
@@ -1006,20 +1321,29 @@ function smsLink(s){
 
 /* ---- admin accounts (main account only), each with its station of attribution ---- */
 let accRows=[];
+const PERM_MODULES=[['ov','Overview'],['req','Requests'],['sub','Subscribers'],['drv','Intervenants'],['sta','Stations'],['fb','Feedback'],['pay','Payments'],['co','Company'],['pri','Pricing'],['bcast','Broadcast'],['acc','Accounts']];
+const PERM_ACTIONS=[['view','Voir'],['create','Créer'],['edit','Modifier'],['delete','Supprimer'],['approve','Valider'],['export','Exporter'],['manage','Administrer']];
+function permMarkup(id,perms={}){return PERM_MODULES.map(([m,label])=>{const groupId='perm-'+id+'-'+m;return '<div class="permrow" id="'+groupId+'"><b>'+label+'</b><div class="perm-group-actions"><button type="button" class="btn sm" data-perm-group="all" data-target="'+groupId+'">Tout</button><button type="button" class="btn sm" data-perm-group="none" data-target="'+groupId+'">Aucun</button></div>'+PERM_ACTIONS.map(([a,al])=>'<label><input type="checkbox" data-perm="'+m+'.'+a+'" '+((perms[m]&&perms[m][a]===false)?'':'checked')+'> '+al+'</label>').join('')+'</div>'}).join('')}
+function readPerm(root){const out={};root.querySelectorAll('[data-perm]').forEach(x=>{const [m,a]=x.dataset.perm.split('.');(out[m]||(out[m]={}))[a]=x.checked});return out}
+function defaultPerm(){const out={};PERM_MODULES.forEach(([m])=>{out[m]={};PERM_ACTIONS.forEach(([a])=>out[m][a]=true)});return out}
+function setPermBulk(root,checked){root.querySelectorAll('[data-perm]').forEach(x=>x.checked=checked)}
+document.addEventListener('click',e=>{const group=e.target.closest('[data-perm-group]');if(group){const root=$(group.dataset.target);if(root)root.querySelectorAll('[data-perm]').forEach(x=>x.checked=group.dataset.permGroup==='all');return}const b=e.target.closest('[data-perm-bulk]');if(!b)return;const root=$(b.dataset.target);if(root)setPermBulk(root,b.dataset.permBulk==='all')});
+
 async function renderAcc(){
   const keep=$('aSt').value;$('aSt').innerHTML=stOptions(keep,'Toutes les stations (administrateur général)');
-  let rows;try{rows=await json('GET','/admins');accRows=rows}catch(e){$('ab').innerHTML=`<tr><td colspan="7" class="empty">${esc(e.message==='master_only'?t('Réservé au compte principal.'):fail(e))}</td></tr>`;return}
-  const main=`<tr><td><b>admin</b></td><td>${esc(t('Administrateur principal'))}</td><td>${esc(t('Toutes les stations'))}</td><td>–</td><td>–</td><td><span class="tag">${esc(t('Compte principal'))}</span></td><td class="sub">${esc(t('Mot de passe = ADMIN_TOKEN (fichier .env)'))}</td></tr>`;
+  let rows;try{rows=await json('GET','/admins');accRows=rows}catch(e){$('ab').innerHTML=`<tr><td colspan="8" class="empty">${esc(e.message==='master_only'?t('Réservé au compte principal.'):fail(e))}</td></tr>`;return}
+  const main=`<tr><td><b>admin</b></td><td>${esc(t('Administrateur principal'))}</td><td>${esc(t('Toutes les stations'))}</td><td>–</td><td>–</td><td><span class="tag">${esc(t('Compte principal'))}</span></td><td>—</td><td class="sub">${esc(t('Mot de passe = ADMIN_TOKEN (fichier .env)'))}</td></tr>`;
   $('ab').innerHTML=main+rows.map(a=>`<tr><td><b>${esc(a.username)}</b></td><td>${esc(a.nm)}</td>
     <td><select class="st" data-a="ast" data-k="${esc(a.id)}" aria-label="${esc(t('Station d’attribution'))}">${stOptions(a.stationId,'Toutes les stations')}</select></td>
     <td>${esc(fmtDate(a.createdAt))}</td><td>${esc(fmt(a.lastLoginAt))}</td>
     <td><span class="tag ${a.active?'':'b'}">${esc(t(a.active?'Actif':'Désactivé'))}</span></td>
-    <td><div class="acts"><button class="btn sm" data-a="pw" data-k="${esc(a.id)}">${esc(t('Nouveau mot de passe'))}</button>
+    <td><button class="btn sm" data-a="perms" data-k="${esc(a.id)}">Configurer</button></td><td><div class="acts"><button class="btn sm" data-a="pw" data-k="${esc(a.id)}">${esc(t('Nouveau mot de passe'))}</button>
       <button class="btn sm" data-a="${a.active?'off':'on'}" data-k="${esc(a.id)}">${esc(t(a.active?'Désactiver':'Réactiver'))}</button><button class="btn sm" data-a="edit" data-k="${esc(a.id)}">${esc(t('Modifier'))}</button><button class="btn sm d" data-a="del" data-k="${esc(a.id)}">${esc(t('Supprimer'))}</button></div></td></tr>`).join('');
 }
 const AERR={duplicate_username:'Ce nom d’utilisateur existe déjà.',validation:'Vérifiez les champs : nom d’utilisateur (3–30 lettres, chiffres, . _ -), nom, mot de passe de 8 caractères minimum.',master_only:'Réservé au compte principal.'};
+$('aPermNew').innerHTML=permMarkup('new',defaultPerm());
 $('aAdd').onclick=async()=>{
-  try{await json('POST','/admins',{username:$('aUser').value.trim(),nm:$('aNm').value.trim(),password:$('aPass').value,stationId:$('aSt').value||null});
+  try{await json('POST','/admins',{username:$('aUser').value.trim(),nm:$('aNm').value.trim(),password:$('aPass').value,stationId:$('aSt').value||null,permissions:readPerm($('aPermNew'))});
     ['aUser','aNm','aPass'].forEach(i=>$(i).value='');toast(t('Compte créé'));renderAcc()}
   catch(e){toast(AERR[e.message]?t(AERR[e.message]):fail(e))}
 };
@@ -1031,6 +1355,7 @@ $('ab').addEventListener('change',async e=>{
 $('ab').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-a]');if(!b)return;const id=b.dataset.k;
   try{
+    if(b.dataset.a==='perms'){const a=accRows.find(x=>x.id===id);if(!a)return;$('dbody').innerHTML='<h2>Permissions — '+esc(a.username)+'</h2><div class="perm-bulk"><button type="button" class="btn sm" data-perm-bulk="all" data-target="permEdit">Tout sélectionner</button><button type="button" class="btn sm" data-perm-bulk="none" data-target="permEdit">Tout désélectionner</button></div><div id="permEdit" class="permgrid">'+permMarkup('edit',a.permissions||defaultPerm())+'</div><div style="text-align:end;margin-top:12px"><button class="btn p" id="permSave">Enregistrer les permissions</button></div>';$('dlg').showModal();$('permSave').onclick=async()=>{try{await json('PATCH','/admins/'+id,{permissions:readPerm($('permEdit'))});$('dlg').close();toast('Permissions enregistrées');renderAcc()}catch(er){toast(fail(er))}};return}
     if(b.dataset.a==='pw'){const v=prompt(t('Nouveau mot de passe (8 caractères minimum). La personne sera déconnectée.'));if(v===null)return;await json('PATCH','/admins/'+id,{password:v});toast(t('Mot de passe changé'))}
     else if(b.dataset.a==='edit'){const a=accRows.find(x=>x.id===id);if(!a)return;
       return openEdit(t('Modifier le compte'),[{label:'Utilisateur',value:a.username,attrs:'maxlength="30"'},{label:'Nom',value:a.nm,attrs:'maxlength="80"'},
@@ -1049,10 +1374,61 @@ $('csv').onclick=async()=>{
   catch(e){toast(t('Export impossible : {e}',{e:t(e.message)}))}
 };
 
+/* ---- company information (report header / footer, terms of use) ---- */
+const coInputs=()=>[...document.querySelectorAll('#coFrm input')];
+async function renderCompany(){
+  let co;try{co=(await (await fetch('/api/config',{cache:'no-store'})).json()).company||{}}catch(e){return}
+  if($('coFrm').dataset.dirty||$('coFrm').contains(document.activeElement))return;   // never overwrite what is being typed
+  coInputs().forEach(i=>i.value=co[i.name]||'');
+  if(co.bannerCustomer)$('bannerLogoPreview').src=co.bannerCustomer;$('customerLogoPreview').src=co.logoCustomer||'/logo.png';$('driverLogoPreview').src=co.logoDriver||'/logo.png';$('pdfLogoPreview').src=co.logoPdf||'/logo.png';
+}
+$('coFrm').addEventListener('input',()=>{$('coFrm').dataset.dirty='1'});
+$('coSave').onclick=async()=>{
+  try{await json('PUT','/company',Object.fromEntries(coInputs().map(i=>[i.name,i.value])));delete $('coFrm').dataset.dirty;toast(t('Informations enregistrées ✓'));renderCompany()}
+  catch(e){toast(fail(e))}
+};
+// photos are often several MB: resize to at most 1600 px and save as JPEG before sending
+async function shrinkPicture(file){const img=await createImageBitmap(file),k=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.85)}
+async function uploadCompanyLogo(kind){const input=$(kind+'LogoFile'),file=input.files&&input.files[0];if(!file)return toast('Choose an image first.');const gif=file.type==='image/gif',max=kind==='banner'?(gif?3:12):1;if(file.size>max*1024*1024)return toast('Image must be '+max+' MB or smaller.');if(!['image/png','image/jpeg','image/webp',...(kind==='banner'||kind==='customer'?['image/gif']:[])].includes(file.type))return toast('Use PNG, JPG or WebP (GIF for the customer page).');try{const data=kind==='banner'&&!gif?await shrinkPicture(file):await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file)});const r=await fetch('/api/admin/company/branding',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({kind,data})});seeVersion(r);const j=await r.json();if(!r.ok)throw new Error(j.error||'upload_failed');$(kind+'LogoPreview').src=data;toast({banner:'Home picture updated',customer:'Customer logo updated',driver:'Driver logo updated',pdf:'PDF logo updated'}[kind]);renderCompany()}catch(e){toast(fail(e))}}
+document.querySelectorAll('[data-logo-upload]').forEach(b=>b.onclick=()=>uploadCompanyLogo(b.dataset.logoUpload));
+
+/* ---- non-subscriber prices by vehicle AND fault ---- */
+let priData=[];
+const PRI_VTS=['car','suv','van','truck','bus'];
+const PRI_LABELS={car:'🚗 Voiture',suv:'🚙 4x4 / SUV',van:'🚐 Utilitaire',truck:'🚚 Camion',bus:'🚌 Bus'};
+const PRI_FAULTS=[['flat','Crevaison'],['batt','Batterie'],['fuel','Carburant'],['mech','Mécanique'],['elec','Électricité'],['tow','Remorquage'],['other','Autre']];
+async function renderPri(){
+  try{priData=await json('GET','/non-subscriber-fault-pricing')}catch(e){$('priTbl').innerHTML='<div class="err">'+esc(e.message)+'</div>';return}
+  if(priTyping('priTbl'))return;
+  let h='<table style="min-width:780px;border-collapse:collapse"><thead><tr><th>Panne</th>'+PRI_VTS.map(v=>'<th>'+PRI_LABELS[v]+'</th>').join('')+'</tr></thead><tbody>';
+  for(const [fault,label] of PRI_FAULTS){h+='<tr><td style="padding:8px;font-weight:600">'+label+'</td>';for(const vt of PRI_VTS){const r=priData.find(x=>x.vt===vt&&x.fault===fault);h+='<td style="text-align:center;padding:5px"><input type="number" min="0" step="50" value="'+(r?Number(r.amount):0)+'" data-vt="'+vt+'" data-fault="'+fault+'" class="pri-inp" style="width:100px;text-align:center;padding:7px"></td>'}h+='</tr>'}
+  h+='</tbody></table>';$('priTbl').innerHTML=h;
+}
+$('priSave').onclick=async()=>{const items=[...document.querySelectorAll('.pri-inp')].map(i=>({vt:i.dataset.vt,fault:i.dataset.fault,amount:Number(i.value)}));try{priData=await json('PUT','/non-subscriber-fault-pricing',items);delete $('priTbl').dataset.dirty;toast('Tarifs par véhicule et panne enregistrés ✓');renderPri()}catch(e){toast('Erreur : '+t(e.message))}};
+
+/* ---- subscription formulas ---- */
+const PACK_DAYS=[1,7,30],PACK_DAY_LABELS={1:'Journalier (1j)',7:'Hebdomadaire (7j)',30:'Mensuel (30j)'};
+let packPriData=[],packFormulaData=[];
+const packVehicleNames={car:'🚗 Voiture',suv:'🚙 4x4 / SUV',van:'🚐 Utilitaire',truck:'🚚 Camion',bus:'🚌 Bus'};
+const priTyping=id=>{const b=$(id),f=document.activeElement;return !!b.dataset.dirty||(b.contains(f)&&f.tagName==='INPUT')};
+['priTbl','packPriTbl'].forEach(id=>$(id).addEventListener('input',()=>{$(id).dataset.dirty='1'}));
+async function renderPackPri(){
+  try{[packPriData,packFormulaData]=await Promise.all([json('GET','/subscription-packs'),json('GET','/subscription-formulas')]);}catch(e){$('packPriTbl').innerHTML='<div class="err">'+esc(e.message)+'</div>';return}
+  if(priTyping('packPriTbl'))return;
+  let h='';
+  for(const f of packFormulaData){h+='<div style="margin:16px 0 6px;padding:10px;border:1px solid var(--b2);border-radius:10px"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>'+esc(f.name)+'</strong><button type="button" class="btn danger formula-delete" data-id="'+f.id+'">🗑 Supprimer la formule</button></div><table style="min-width:620px;border-collapse:collapse"><thead><tr><th>Véhicule</th>'+PACK_DAYS.map(d=>'<th>'+PACK_DAY_LABELS[d]+'</th>').join('')+'</tr></thead><tbody>';
+    for(const vt of Object.keys(packVehicleNames)){h+='<tr><td style="padding:6px">'+packVehicleNames[vt]+'</td>';for(const d of PACK_DAYS){const r=packPriData.find(x=>Number(x.formula)===Number(f.id)&&x.vt===vt&&Number(x.days)===d);h+='<td><input type="number" min="0" step="50" data-formula="'+f.id+'" data-vt="'+vt+'" data-days="'+d+'" value="'+(r?Number(r.amount):0)+'" class="pack-pri-inp" style="width:100px;text-align:center;padding:6px"></td>'}h+='</tr>'}h+='</tbody></table></div>';
+  }
+  if(!packFormulaData.length)h='<p class="sub">Aucune formule. Ajoutez-en une ci-dessous.</p>';
+  $('packPriTbl').innerHTML=h;
+  $('packPriTbl').querySelectorAll('.formula-delete').forEach(btn=>btn.onclick=async()=>{const f=packFormulaData.find(x=>Number(x.id)===Number(btn.dataset.id));if(!f||!confirm('Supprimer la formule « '+f.name+' » ? Elle ne sera plus proposée aux nouveaux abonnés.'))return;try{await json('DELETE','/subscription-formulas/'+f.id);delete $('packPriTbl').dataset.dirty;toast('Formule supprimée');renderPackPri()}catch(e){toast('Erreur : '+t(e.message))}});
+}
+$('packPriSave').onclick=async()=>{const items=[...document.querySelectorAll('.pack-pri-inp')].map(i=>({formula:Number(i.dataset.formula),vt:i.dataset.vt,days:Number(i.dataset.days),amount:Number(i.value)}));if(!items.length){toast('Aucun tarif à enregistrer');return}try{packPriData=await json('PUT','/subscription-packs',items);delete $('packPriTbl').dataset.dirty;toast('Tous les tarifs enregistrés ✓');renderPackPri()}catch(e){toast('Erreur : '+t(e.message))}};
+$('addFormulaBtn').onclick=async()=>{const name=$('newFormulaName').value.trim();if(name.length<3){toast('Entrez un nom de formule (3 caractères minimum).');$('newFormulaName').focus();return}try{await json('POST','/subscription-formulas',{name});$('newFormulaName').value='';delete $('packPriTbl').dataset.dirty;toast('Nouvelle formule ajoutée ✓');renderPackPri()}catch(e){toast('Erreur : '+t(e.message))}};
 /* ---- wiring ---- */
-function selTab(v){tab=v;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.v===v));
-  ['req','sub','drv','sta','fb','pay','ov','acc'].forEach(k=>$('v-'+k).classList.toggle('hide',k!==v));
-  $('csv').classList.toggle('hide',!['req','sub','fb'].includes(v))}
+function selTab(v){if(!hasPerm(v,'view')&&!(v==='acc'&&me&&me.master))v=hasPerm('ov','view')?'ov':'req';tab=v;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.v===v));
+  ['ov','req','sub','drv','sta','fb','pay','co','pri','acc','bcast'].forEach(k=>$('v-'+k).classList.toggle('hide',k!==v));
+  $('csv').classList.toggle('hide',!['req','sub','fb'].includes(v)||!hasPerm(v,'export'))}
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{selTab(b.dataset.v);render()});
 $('rq').oninput=renderReq;$('sq').oninput=renderSub;
 $('go').onclick=login;['usr','tok'].forEach(i=>$(i).addEventListener('keydown',e=>{if(e.key==='Enter')login()}));
