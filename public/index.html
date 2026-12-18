@@ -19,7 +19,7 @@
 *{box-sizing:border-box}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",system-ui,"Noto Sans Arabic","Noto Sans SC","Microsoft YaHei",sans-serif;display:flex;justify-content:center}
-.app{width:100%;max-width:520px;min-height:100vh;min-height:100dvh;margin-inline:auto;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom,0px)}
+.app{width:100%;max-width:430px;min-height:100vh}
 
 .ctl select,.ctl button{height:36px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font-size:13px;padding:0 8px;cursor:pointer}
 .ctl button{width:36px;font-size:16px;padding:0}
@@ -28,7 +28,7 @@ header{padding:12px 18px 8px;display:flex;flex-direction:column;align-items:cent
 .brand{display:flex;align-items:center;justify-content:center;gap:12px;max-width:100%}
 .brand img{width:64px;height:64px;object-fit:contain;flex:none}
 .brand>div{text-align:center;min-width:0}
-.brand .mute{white-space:normal;overflow-wrap:anywhere;margin-top:2px;max-width:min(72vw,340px)}
+.brand .mute{white-space:nowrap;margin-top:2px}
 h1{font-size:19px;margin:0;line-height:1.1}
 h1.rk{font-size:28px;font-weight:800;color:var(--brand);font-family:"Segoe UI","Noto Naskh Arabic",Tahoma,system-ui,sans-serif}
 h2{font-size:16px;margin:0 0 10px}
@@ -146,18 +146,11 @@ html[dir="rtl"] [class*="price"],html[dir="rtl"] [class*="amount"],
 html[dir="rtl"] [class*="tarif"]{unicode-bidi:isolate}
 html[dir="rtl"] input[type="number"]{direction:ltr!important;text-align:center!important;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
 html[dir="rtl"] .price-value,html[dir="rtl"] .money-value{direction:ltr!important;unicode-bidi:isolate;display:inline-flex;align-items:center;gap:.28em;font-variant-numeric:tabular-nums}
-
-/* Android/WebView responsive safeguards */
-html{min-height:100%;width:100%;overflow-x:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{min-height:100vh;min-height:100dvh;width:100%;overflow-x:hidden;padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
-img,video,canvas,svg{max-width:100%}
-input,select,textarea,button{max-width:100%;touch-action:manipulation}
-@media(max-width:360px){header{padding-left:12px;padding-right:12px}.brand{gap:8px}.brand img{width:52px;height:52px}main{padding-left:12px;padding-right:12px}.big{font-size:16px;padding:14px}}
 </style>
 </head>
 <body>
 <div class="app">
-<header><div class="brand"><img src="/logo.png" alt="Logo S.C.R.V"><div><h1 class="rk" lang="ar" dir="rtl">رفيقي</h1><div class="mute">S.C.R.V · <span id="companyName" data-i="companyName">مؤسسة الرفيق لتصليح المركبات</span></div></div></div>
+<header><div class="brand"><img src="/logo.png" alt="Logo S.C.R.V"><div><h1 class="rk" lang="ar" dir="rtl">رفيقي</h1><div class="mute">S.C.R.V · <span dir="rtl" lang="ar">مؤسسة الرفيق لتصليح المركبات</span></div></div></div>
 <div class="ctl"><select id="lg" aria-label="Language"><option value="fr">Français</option><option value="en">English</option><option value="ar">العربية</option><option value="zh">中文</option><option value="es">Español</option></select><button id="th" aria-label="Theme" onclick="toggleTheme()">🌙</button></div></header>
 <main>
 
@@ -315,7 +308,7 @@ async function api(method,path,body){const c=new AbortController(),to=setTimeout
   if(!r.ok){const e=new Error(j.error||'http');e.code=httpCode(r,j);throw e}return j}
  catch(e){if(!e.code)e.code='network';throw e}finally{clearTimeout(to)}}
 function errMsg(c){return t({bad_file:'proofBad',too_large:'proofBig',too_many_proofs:'proofMany',network:'netErr',invalid_code:'codeInvalid',expired_code:'codeExpired',inactive_code:'codeInactive',too_many:'tooMany',validation:'accErr',consent:'consentErr',gateway_error:'gwErr',payments_off:'gwErr',already_paid:'alreadyPaid',off_road:'offRoad'}[c]||(srvOld?'srvOld':'srvErr'))}
-function getLoc(){return new Promise(r=>{if(!navigator.geolocation)return r(null);navigator.geolocation.getCurrentPosition(p=>r({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy}),()=>r(null),{enableHighAccuracy:true,timeout:15000,maximumAge:30000})})}
+function getLoc(){return new Promise(r=>{if(!navigator.geolocation)return r(null);navigator.geolocation.getCurrentPosition(p=>r({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy}),()=>r(null),{enableHighAccuracy:true,timeout:5000,maximumAge:60000})})}
 function setBusy(q,on){busy=on;const b=document.querySelector(q);if(b)b.disabled=on}
 function pollStop(){clearInterval(pollT);pollT=null}
 function pollStart(id){pollStop();const tick=async()=>{try{const r=await api('GET','/requests/'+encodeURIComponent(id));
@@ -325,14 +318,6 @@ function pollStart(id){pollStop();const tick=async()=>{try{const r=await api('GE
    if((r.status==='done'||r.status==='cancelled')&&!(r.payment&&needsProof(r.payment.method)&&r.payment.status!=='paid'&&r.status!=='cancelled'))pollStop()}catch(e){if(e.code==='not_found'){pollStop();clearTrk();go('home')}}};pollT=setInterval(tick,5000);tick()}
 function setH(el,html){if(el.dataset.h!==html){el.innerHTML=html;el.dataset.h=html}}   // rewrite only when the content really changed: a rebuild every 5 s wiped the text the person was selecting to copy
 function sel(id){return document.querySelector('#'+id+' .on')}
-
-// Company legal name is translated with the selected customer-app language.
-Object.assign(L.fr,{companyName:"Société El Rafiq de réparation automobile"});
-Object.assign(L.en,{companyName:"El Rafiq Vehicle Repair Company"});
-Object.assign(L.ar,{companyName:"مؤسسة الرفيق لتصليح المركبات"});
-Object.assign(L.zh,{companyName:"埃尔拉菲克汽车维修公司"});
-L.es=L.es||{};
-Object.assign(L.es,{companyName:"Empresa El Rafiq de reparación de vehículos"});
 
 function applyLang(){
  const d=document.documentElement;d.lang=lang;d.dir=lang==='ar'?'rtl':'ltr';document.title=t('title');
