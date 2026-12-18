@@ -460,3 +460,95 @@ CREATE TABLE IF NOT EXISTS broadcast_application_docs (
   created_at     timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS broadcast_application_docs_app_idx ON broadcast_application_docs (application_id);
+
+-- v2.14.30: team subscription (intervenants / services who joined through /join.html) and the admin-set service area
+-- Plans and prices are edited by the administrator (Tarifs tab). The seed below only runs once, so plans the administrator deletes never come back.
+CREATE TABLE IF NOT EXISTS team_sub_plans (
+  id      serial PRIMARY KEY,
+  kind    text NOT NULL CHECK (kind IN ('intervention','service')),
+  nm      text NOT NULL,
+  days    integer NOT NULL CHECK (days BETWEEN 1 AND 3660),
+  amount  integer NOT NULL CHECK (amount >= 0),
+  active  boolean NOT NULL DEFAULT true,
+  ord     integer NOT NULL DEFAULT 0
+);
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM app_settings WHERE key = 'team_sub_seeded') THEN
+    INSERT INTO team_sub_plans (kind, nm, days, amount, ord) VALUES
+      ('intervention', '1 mois',   30,  3000, 1), ('intervention', '3 mois',   90,  8000, 2), ('intervention', '12 mois', 365, 28000, 3),
+      ('service',      '1 mois',   30,  2000, 1), ('service',      '3 mois',   90,  5500, 2), ('service',      '12 mois', 365, 20000, 3);
+    INSERT INTO app_settings (key, value) VALUES ('team_sub_seeded', 'true'::jsonb);
+  END IF;
+END $$;
+CREATE TABLE IF NOT EXISTS team_subscriptions (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  driver_id  uuid NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+  plan_id    integer REFERENCES team_sub_plans(id) ON DELETE SET NULL,
+  plan_nm    text NOT NULL,                       -- copied, so the history survives a change of plans
+  days       integer NOT NULL,
+  amount     integer NOT NULL,
+  method     text NOT NULL CHECK (method IN ('cash','baridi','forfait')),
+  status     text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','active','refused')),
+  starts_at  timestamptz,
+  ends_at    timestamptz,
+  decided_by text,
+  decided_at timestamptz,
+  note       text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS team_subscriptions_driver_idx ON team_subscriptions (driver_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS team_subscriptions_one_pending ON team_subscriptions (driver_id) WHERE status = 'pending';
+ALTER TABLE drivers ADD COLUMN IF NOT EXISTS team_sub_required boolean NOT NULL DEFAULT false;   -- true for members approved from a join request
+ALTER TABLE drivers ADD COLUMN IF NOT EXISTS team_sub_until    timestamptz;                       -- paid or granted until this moment
+
+/* ---- v2.14.31: SMS notifications + the applicant's language ---- */
+ALTER TABLE broadcast_applications ADD COLUMN IF NOT EXISTS lang text;
+CREATE TABLE IF NOT EXISTS sms_log (
+  id          bigserial PRIMARY KEY,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  event       text NOT NULL,                       -- app_approved | app_rejected | sub_validated | sub_refused | test
+  ref         text,                                -- application or subscription id
+  to_ph       text,
+  body        text,
+  provider    text,
+  status      text NOT NULL CHECK (status IN ('sent','failed','skipped')),
+  error       text,
+  provider_id text
+);
+CREATE INDEX IF NOT EXISTS sms_log_ref_idx ON sms_log (ref, id DESC);
+
+-- v2.14.32: proof of payment (photo / PDF of the transfer receipt) attached to a team subscription request
+CREATE TABLE IF NOT EXISTS team_sub_proofs (
+  id         text PRIMARY KEY,
+  sub_id     uuid NOT NULL REFERENCES team_subscriptions(id) ON DELETE CASCADE,
+  mime       text NOT NULL CHECK (mime IN ('image/jpeg','image/png','image/webp','application/pdf')),
+  size       int NOT NULL,
+  data       bytea NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS team_sub_proofs_sub_idx ON team_sub_proofs (sub_id, created_at);
+
+-- ---- Journal (audit trail): append-only, one line per action ----
+CREATE TABLE IF NOT EXISTS audit_log (
+  id         bigserial PRIMARY KEY,
+  at         timestamptz NOT NULL DEFAULT now(),
+  actor_type text NOT NULL,          -- admin | intervenant | broadcast | client | system
+  actor_id   text,
+  actor_name text,
+  method     text NOT NULL,
+  path       text NOT NULL,          -- ids replaced by :id
+  action     text NOT NULL,          -- readable label (French source text)
+  target     text,                   -- id taken from the address
+  status     integer NOT NULL,
+  ip         text,
+  detail     jsonb
+);
+CREATE INDEX IF NOT EXISTS audit_log_at_idx ON audit_log (at DESC);
+CREATE INDEX IF NOT EXISTS audit_log_actor_idx ON audit_log (actor_type, at DESC);
+CREATE OR REPLACE FUNCTION audit_log_readonly() RETURNS trigger AS $f$
+BEGIN RAISE EXCEPTION 'audit_log is append-only'; END $f$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS audit_log_no_change ON audit_log;
+CREATE TRIGGER audit_log_no_change BEFORE UPDATE OR DELETE ON audit_log FOR EACH ROW EXECUTE FUNCTION audit_log_readonly();
+
+ALTER TABLE drivers ADD COLUMN IF NOT EXISTS inactive_reason text;

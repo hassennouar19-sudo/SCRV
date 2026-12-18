@@ -4,6 +4,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), util = require('util');
 const { pool, tx, migrate } = require('./db');
 const payments = require('./payments');
+const sms = require('./sms');
 
 const PORT = +process.env.PORT || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -24,10 +25,12 @@ if (!ADMIN_TOKEN) {
 let SESSION_SECRET = process.env.SESSION_SECRET || null;
 // Address customers use to reach the app; used for the payment return URL (and the Chargily webhook, which needs https)
 const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
-const PAY = payments.load();          // online card payment provider (see payments.js)
+let SMS = sms.load();                 // SMS gateway (see sms.js): .env first, then the settings saved in the admin panel (reloadSms)
+let SMS_SITE = '';                    // site address written in the SMS, set in the admin panel (else PUBLIC_URL)
+let PAY = payments.load();          // online card payment provider (see payments.js)
 // version of this server program; the admin and intervenant pages compare it with their own and warn when the server
 // was not restarted after an update (the pages are read from disk at each visit, the program only when it starts)
-const APP_VERSION = '2.14.29';
+const APP_VERSION = '2.14.37';
 const FB_MAX = 10;                    // feedback scale 1..FB_MAX (database accepts up to 10)
 
 /* ---- Business rules (the server is the source of truth for prices) ---- */
@@ -153,7 +156,7 @@ async function saveJoinPage(b) {
   await pool.query("INSERT INTO app_settings (key, value) VALUES ('join_page', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()", [JSON.stringify(out)]);
   return getJoinPage();
 }
-const BANK = { holder: process.env.PAY_HOLDER || '', ccp: process.env.PAY_CCP || '', rip: process.env.PAY_RIP || '', rib: process.env.PAY_RIB || '' };
+let BANK = { holder: process.env.PAY_HOLDER || '', ccp: process.env.PAY_CCP || '', rip: process.env.PAY_RIP || '', rib: process.env.PAY_RIB || '' };
 function sniffFile(b) {      // trust the content, not the name or the header the browser sent
   if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
   if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
@@ -278,6 +281,7 @@ async function authDriver(req) {
   const d = (await pool.query('SELECT * FROM drivers WHERE id = $1', [j.d])).rows[0];
   // token_version changes when the PIN is changed or the driver is deactivated → older tokens are dead
   if (!d || !d.active || d.token_version !== j.v) throw new HttpError(401, 'unauthorized');
+  if (!DRIVER_APP_ON) throw new HttpError(503, 'driver_app_off');          // the administrator switched the intervenant application off
   return d;
 }
 
@@ -368,6 +372,7 @@ async function lockRequest(c, where, key) {
 // Who may take a request: no broadcast = company intervenants only; intervention broadcast = members of the category only;
 // service broadcast (spare parts, tyres…) = members of the category AND company intervenants. Returns an error code or null.
 async function eligibility(c, d, categoryId) {
+  if (d.is_broadcast && teamSubState(d).blocked) return 'subscription_required';     // an unpaid member is never offered nor given a request
   if (!categoryId) return d.is_broadcast ? 'broadcast_only' : null;
   if (d.is_broadcast) {
     const m = (await c.query('SELECT bc.kind FROM driver_categories dc JOIN broadcast_categories bc ON bc.id = dc.category_id WHERE dc.driver_id = $1 AND dc.category_id = $2', [d.id, categoryId])).rows[0];
@@ -413,7 +418,7 @@ async function decideOffer(id, b, who) {
       await c.query("UPDATE request_offers SET status = 'refused', decided_at = $2, decided_by = $3, note = $4 WHERE id = $1", [id, now, by, note]);
     } else {
       if (r.status !== 'new' || r.driver_id) throw new HttpError(409, 'closed');            // somebody else got it in the meantime
-      const d = (await c.query('SELECT id, active, station_id, is_broadcast FROM drivers WHERE id = $1', [o.driver_id])).rows[0];
+      const d = (await c.query('SELECT id, active, station_id, is_broadcast, team_sub_required, team_sub_until FROM drivers WHERE id = $1', [o.driver_id])).rows[0];
       if (!d || !d.active) throw new HttpError(409, 'driver_inactive');
       const no = await eligibility(c, d, r.broadcast_category_id);
       if (no) throw new HttpError(403, no);
@@ -448,7 +453,7 @@ function readRaw(req, limit = 32768) {
 async function readBody(req) {
   const buf = await readRaw(req);
   if (!buf.length) return {};
-  try { const j = JSON.parse(buf.toString('utf8')); if (!j || typeof j !== 'object' || Array.isArray(j)) throw 0; return j; }
+  try { const j = JSON.parse(buf.toString('utf8')); if (!j || typeof j !== 'object' || Array.isArray(j)) throw 0; req._body = j; return j; }
   catch (e) { throw new HttpError(400, 'bad_json'); }
 }
 /* ---- Admin accounts ----
@@ -457,6 +462,83 @@ async function readBody(req) {
    Sessions are signed with their own key, so a driver session can never open the admin panel. */
 const signAdmin = payload => crypto.createHmac('sha256', SESSION_SECRET + ':admin').update(payload).digest('base64url');
 const sameSecret = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+
+/* ---- Journal: every action that changes something is written to audit_log (who, what, when, from where) ---- */
+const AUDIT_SKIP = /^\/api\/(applications\/track|subscribers\/lookup)$/;
+const AUDIT_HIDE = /pass|pin|pwd|token|secret|key|url|header|signature|salt|hash/i;
+const AUDIT_DROP = /photo|image|b64|base64|^data$/i;
+const AUDIT_LABELS = [
+  [/^POST \/api\/admin\/login$/, 'Connexion administrateur'],
+  [/^POST \/api\/admin\/admins$/, 'Compte administrateur créé'], [/^PATCH \/api\/admin\/admins\/:id$/, 'Compte administrateur modifié'], [/^DELETE \/api\/admin\/admins\/:id$/, 'Compte administrateur supprimé'],
+  [/^POST \/api\/admin\/stations$/, 'Station créée'], [/^PATCH \/api\/admin\/stations\/:id$/, 'Station modifiée'], [/^DELETE \/api\/admin\/stations\/:id$/, 'Station supprimée'],
+  [/^PATCH \/api\/admin\/requests\/:id$/, 'Demande modifiée (statut, affectation…)'], [/^DELETE \/api\/admin\/requests$/, 'Demandes supprimées'],
+  [/^PATCH \/api\/admin\/offers\/:id$/, 'Proposition d’intervenant traitée'],
+  [/^PATCH \/api\/admin\/proofs\/:id$/, 'Preuve de paiement contrôlée'], [/^PATCH \/api\/admin\/completion-proofs\/:id$/, 'Preuve de fin de mission contrôlée'],
+  [/^POST \/api\/admin\/payments\/:id\/verify$/, 'Paiement validé'],
+  [/^PATCH \/api\/admin\/subscribers\/:id$/, 'Abonné modifié'], [/^DELETE \/api\/admin\/subscribers$/, 'Abonnés supprimés'],
+  [/^POST \/api\/admin\/drivers$/, 'Intervenant créé'], [/^PATCH \/api\/admin\/drivers\/:id$/, 'Intervenant modifié'], [/^DELETE \/api\/admin\/drivers\/:id$/, 'Intervenant supprimé'],
+  [/^POST \/api\/admin\/broadcast-drivers$/, 'Membre Broadcast créé'], [/^PATCH \/api\/admin\/broadcast-drivers\/:id$/, 'Membre Broadcast modifié'],
+  [/^POST \/api\/admin\/broadcast-drivers\/:id\/subscription$/, 'Abonnement d’un membre Broadcast modifié'], [/^DELETE \/api\/admin\/broadcast-drivers\/:id$/, 'Membre Broadcast supprimé'],
+  [/^PATCH \/api\/admin\/broadcast-applications\/:id\/approve$/, 'Demande d’adhésion acceptée'], [/^PATCH \/api\/admin\/broadcast-applications\/:id\/reject$/, 'Demande d’adhésion refusée'], [/^DELETE \/api\/admin\/broadcast-applications\/:id$/, 'Demande d’adhésion supprimée'],
+  [/^(POST|PATCH|DELETE) \/api\/admin\/broadcast-categories/, 'Catégorie Broadcast modifiée'],
+  [/^PATCH \/api\/admin\/team-subscriptions\/:id$/, 'Abonnement d’équipe validé ou refusé'], [/^PUT \/api\/admin\/team-plans/, 'Plans d’abonnement d’équipe modifiés'],
+  [/^PUT \/api\/admin\/pricing$/, 'Tarifs modifiés'], [/^PUT \/api\/admin\/subscription-packs$/, 'Packs d’abonnement modifiés'], [/^(POST|DELETE) \/api\/admin\/subscription-formulas/, 'Formules d’abonnement modifiées'],
+  [/^PUT \/api\/admin\/non-subscriber-fault-pricing$/, 'Tarifs non-abonnés modifiés'], [/^PUT \/api\/admin\/service-area$/, 'Zone de service modifiée'],
+  [/^PUT \/api\/admin\/company$/, 'Informations société modifiées'], [/^POST \/api\/admin\/company\/branding$/, 'Logo ou bannière modifié'],
+  [/^PUT \/api\/admin\/app-config$/, 'Configuration (paiement, compte, app intervenant) modifiée'],
+  [/^PUT \/api\/admin\/sms\/gateway$/, 'Passerelle SMS modifiée'], [/^PUT \/api\/admin\/sms$/, 'Notifications SMS modifiées'], [/^POST \/api\/admin\/sms\/test$/, 'SMS de test envoyé'],
+  [/^(PUT|POST|PATCH|DELETE) \/api\/admin\/join-page/, 'Page « Rejoindre » modifiée'],
+  [/^POST \/api\/requests$/, 'Demande client créée'], [/^POST \/api\/requests\/:id\/proof$/, 'Preuve de paiement envoyée (demande)'], [/^POST \/api\/requests\/:id\/feedback$/, 'Avis client donné'],
+  [/^POST \/api\/subscribers$/, 'Abonnement client créé'], [/^POST \/api\/subscribers\/proof$/, 'Preuve de paiement envoyée (abonnement)'], [/^POST \/api\/payments$/, 'Paiement en ligne lancé'], [/^POST \/api\/pay\/webhook\//, 'Retour du paiement en ligne reçu'],
+  [/^POST \/api\/applications$/, 'Demande d’adhésion envoyée'], [/^POST \/api\/applications\/:id\/documents$/, 'Document d’adhésion envoyé'],
+  [/^POST \/api\/(driver\/)?(login|entry)$/, 'Connexion intervenant / Broadcast'], [/^POST \/api\/driver\/entry$/, 'Connexion intervenant / Broadcast'],
+  [/^PATCH \/api\/driver\/requests\/:id$/, 'Mission mise à jour par l’intervenant'], [/^POST \/api\/driver\/requests\/:id\/reply$/, 'Réponse Broadcast envoyée'],
+  [/^POST \/api\/driver\/requests\/:id\/completion-proof$/, 'Preuve de fin de mission envoyée'],
+  [/^POST \/api\/driver\/subscription$/, 'Abonnement d’équipe demandé'], [/^DELETE \/api\/driver\/subscription$/, 'Demande d’abonnement d’équipe annulée'], [/^POST \/api\/driver\/subscription\/proof$/, 'Preuve de paiement envoyée (abonnement d’équipe)']
+];
+const auditNorm = p => p.replace(/\/[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}/g, '/:id').replace(/\/(?=[A-Za-z0-9_-]*[A-Z0-9])[A-Za-z0-9_-]{10,}(?=\/|$|\?)/g, '/:id').replace(/\/\d+(?=\/|$)/g, '/:id');
+function auditClean(v, depth = 0) {
+  if (v === null || typeof v === 'number' || typeof v === 'boolean') return v;
+  if (typeof v === 'string') return v.length > 120 ? v.slice(0, 120) + '…' : v;
+  if (depth >= 3) return '…';
+  if (Array.isArray(v)) return v.slice(0, 10).map(x => auditClean(x, depth + 1));
+  if (typeof v === 'object') { const o = {}; for (const [k, x] of Object.entries(v).slice(0, 30)) { if (AUDIT_DROP.test(k)) continue; o[k] = AUDIT_HIDE.test(k) && x ? '(masqué)' : auditClean(x, depth + 1); } return o; }
+  return String(v).slice(0, 60);
+}
+async function auditWrite(req, res, url) {
+  const m = req.method, p = url.pathname;
+  if (AUDIT_SKIP.test(p)) return;
+  const np = auditNorm(p), key = m + ' ' + np, hit = AUDIT_LABELS.find(x => x[0].test(key));
+  const idm = p.match(/\/([0-9a-fA-F]{8}-[0-9a-fA-F-]{27}|(?=[A-Za-z0-9_-]*[A-Z0-9])[A-Za-z0-9_-]{10,}|\d+)(?=\/|$)/);
+  let a = req._actor, body = req._body && typeof req._body === 'object' ? req._body : null;
+  if (!a) {
+    if (/^\/api\/admin\/login$/.test(p)) a = { type: 'admin', id: null, name: body && typeof body.username === 'string' ? body.username.slice(0, 40) : null };
+    else if (/^\/api\/(driver\/)?(login|entry)$|^\/api\/driver\/entry$/.test(p)) a = { type: 'intervenant', id: null, name: body && body.ph ? String(body.ph).slice(0, 20) : null };
+    else if (/^\/api\/pay\/webhook\//.test(p)) a = { type: 'system', id: null, name: 'Fournisseur de paiement' };
+    else a = { type: 'client', id: null, name: body && typeof body.nm === 'string' ? body.nm.slice(0, 80) : null };
+  }
+  let detail = body ? auditClean(body) : null;
+  if (detail && JSON.stringify(detail).length > 1500) detail = { champs: Object.keys(detail).slice(0, 30) };
+  if (url.search) { const q = Object.fromEntries([...url.searchParams].filter(([k]) => !AUDIT_HIDE.test(k)).slice(0, 8)); if (Object.keys(q).length) detail = { ...(detail || {}), requête: q }; }
+  await pool.query('INSERT INTO audit_log (actor_type, actor_id, actor_name, method, path, action, target, status, ip, detail) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+    [a.type, a.id ? String(a.id) : null, a.name || null, m, np, hit ? hit[1] : (m + ' ' + np), idm ? idm[1].slice(0, 40) : null, res.statusCode, clientIp(req), detail]);
+}
+const JR_TYPES = ['admin', 'intervenant', 'broadcast', 'client', 'system'];
+async function journalList(q, csv) {
+  const w = [], v = [];
+  const add = (sql, x) => { v.push(x); w.push(sql.replace('?', '$' + v.length)); };
+  if (q.type && JR_TYPES.includes(q.type)) add('actor_type = ?', q.type);
+  if (q.from && /^\d{4}-\d{2}-\d{2}$/.test(q.from)) add("at >= (?::date)::timestamp AT TIME ZONE '" + APP_TZ.replace(/[^A-Za-z0-9_\/+-]/g, '') + "'", q.from);
+  if (q.to && /^\d{4}-\d{2}-\d{2}$/.test(q.to)) add("at < ((?::date) + 1)::timestamp AT TIME ZONE '" + APP_TZ.replace(/[^A-Za-z0-9_\/+-]/g, '') + "'", q.to);
+  if (q.ok === '1') w.push('status < 400'); else if (q.ok === '0') w.push('status >= 400');
+  if (q.q && String(q.q).trim()) { v.push('%' + String(q.q).trim().replace(/[%_\\]/g, '\\$&').slice(0, 80) + '%'); const n = '$' + v.length; w.push(`(coalesce(actor_name,'') ILIKE ${n} OR action ILIKE ${n} OR coalesce(target,'') ILIKE ${n} OR coalesce(ip,'') ILIKE ${n} OR coalesce(detail::text,'') ILIKE ${n})`); }
+  const where = w.length ? 'WHERE ' + w.join(' AND ') : '';
+  const lim = csv ? 20000 : Math.min(Math.max(parseInt(q.limit, 10) || 50, 1), 200), off = csv ? 0 : Math.max(parseInt(q.offset, 10) || 0, 0);
+  const rows = (await pool.query(`SELECT id, at, actor_type, actor_name, method, action, target, status, ip, detail, path FROM audit_log ${where} ORDER BY id DESC LIMIT ${lim} OFFSET ${off}`, v)).rows;
+  const total = csv ? rows.length : (await pool.query(`SELECT count(*)::int AS n FROM audit_log ${where}`, v)).rows[0].n;
+  return { total, rows };
+}
+
 const ROOT = { id: null, username: 'admin', nm: 'Administrateur principal', master: true, permissions: null, stationId: null, stationNm: null };
 const rootKey = () => crypto.createHash('sha256').update(ADMIN_TOKEN).digest('hex').slice(0, 12); // changing ADMIN_TOKEN ends main-account sessions
 function adminToken(a) {
@@ -491,21 +573,21 @@ async function stationRef(v, field) {           // null = no station / all stati
 const SEES = (alias, n) => `($${n}::uuid IS NULL OR ${alias}.station_id = $${n} OR (${alias}.station_id IS NULL AND ${alias}.status = 'new'))`;
 function newPassword(v) { if (typeof v !== 'string' || v.length < 8 || v.length > 100) bad('password'); return v; }
 const PERM_KEYS=['view','create','edit','delete','approve','export','manage'];
-const ALL_PERMISSIONS=Object.fromEntries(['ov','req','sub','drv','sta','fb','pay','co','pri','bcast','acc'].map(m=>[m,Object.fromEntries(PERM_KEYS.map(a=>[a,true]))]));
+const ALL_PERMISSIONS=Object.fromEntries(['ov','req','sub','drv','sta','fb','pay','co','jr','pri','bcast','acc'].map(m=>[m,Object.fromEntries(PERM_KEYS.map(a=>[a,true]))]));
 function cleanPermissions(v){
   if(v==null)return {};
   if(typeof v!=='object'||Array.isArray(v))bad('permissions');
   const out={}; for(const [m,acts] of Object.entries(v)){
-    if(!/^(ov|req|sub|drv|sta|fb|pay|co|pri|bcast|acc)$/.test(m)||!acts||typeof acts!=='object'||Array.isArray(acts))bad('permissions');
+    if(!/^(ov|req|sub|drv|sta|fb|pay|co|jr|pri|bcast|acc)$/.test(m)||!acts||typeof acts!=='object'||Array.isArray(acts))bad('permissions');
     out[m]={}; for(const [a,on] of Object.entries(acts)){if(!PERM_KEYS.includes(a)||typeof on!=='boolean')bad('permissions');out[m][a]=on;}
   } return out;
 }
 function enforceAdminPermission(who,method,path){
   if(who.master||path==='/api/admin/me')return;
   const seg=path.replace(/^\/api\/admin\/?/,'').split('/')[0];
-  const map={requests:'req',history:'req',proofs:'req','completion-proofs':'req','broadcast-replies':'req',subscribers:'sub',drivers:'drv','broadcast-drivers':'bcast','broadcast-categories':'bcast','broadcast-applications':'bcast','join-page':'bcast',stations:'sta',feedback:'fb',payments:'pay',company:'co',pricing:'pri','non-subscriber-fault-pricing':'pri','subscription-packs':'pri','subscription-formulas':'pri',admins:'acc',export:'req',overview:'ov'};
+  const map={requests:'req',history:'req',proofs:'req','completion-proofs':'req','broadcast-replies':'req',subscribers:'sub',drivers:'drv','broadcast-drivers':'bcast','broadcast-categories':'bcast','broadcast-applications':'bcast','join-page':'bcast',stations:'sta',feedback:'fb',payments:'pay',company:'co',journal:'jr',pricing:'pri','team-plans':'pri',sms:'pri','service-area':'pri','team-subscriptions':'bcast','team-sub-proofs':'bcast','non-subscriber-fault-pricing':'pri','subscription-packs':'pri','subscription-formulas':'pri',admins:'acc',export:'req',overview:'ov'};
   const mod=map[seg]; if(!mod)return;
-  if(mod==='co'||mod==='pri')globalOnly(who);
+  if(mod==='co'||mod==='pri'||mod==='jr')globalOnly(who);
   let action=method==='GET'?'view':method==='POST'?'create':(method==='PATCH'||method==='PUT')?'edit':method==='DELETE'?'delete':'view';
   if(/\/(verify|approve|reject)(\/|$)/.test(path))action='approve';
   if(path.includes('/export/'))action='export';
@@ -594,7 +676,8 @@ async function createSubscriber(b) {
 
 /* ---- Service area: the east-west motorway ----
    The stations stand along it, so the road is approximated by the line through the stations, west to east. A request farther than
-   HIGHWAY_MAX_KM from that line is refused with a friendly message (off_road). 0 = no limit. No position or fewer than 2 stations = no check. */
+   the distance set by the administrator (Tarifs tab → Service area) from that line is refused with a friendly message (off_road). 0 = no limit.
+   HIGHWAY_MAX_KM in .env is only the default, used until the administrator saves a value. No position or fewer than 2 stations = no check. */
 const HIGHWAY_MAX_KM = process.env.HIGHWAY_MAX_KM === undefined || process.env.HIGHWAY_MAX_KM === '' ? 15 : Math.max(0, Number(process.env.HIGHWAY_MAX_KM) || 0);
 function kmToCorridor(pt, stations) {
   if (stations.length < 2) return 0;
@@ -607,6 +690,22 @@ function kmToCorridor(pt, stations) {
     best = Math.min(best, Math.hypot(a.x + u * dx, a.y + u * dy));
   }
   return best;
+}
+let areaCache = { at: 0, v: null };
+async function getServiceArea() {
+  if (areaCache.v && Date.now() - areaCache.at < 5000) return areaCache.v;
+  const row = (await pool.query("SELECT value FROM app_settings WHERE key = 'service_area'")).rows[0];
+  const km = row && row.value && Number.isFinite(Number(row.value.highwayMaxKm)) ? Math.max(0, Math.min(1000, Number(row.value.highwayMaxKm))) : HIGHWAY_MAX_KM;
+  areaCache = { at: Date.now(), v: { highwayMaxKm: km, fromAdmin: !!row, defaultKm: HIGHWAY_MAX_KM } };
+  return areaCache.v;
+}
+async function saveServiceArea(b) {
+  const km = Number(b && b.highwayMaxKm);
+  if (b == null || b.highwayMaxKm === '' || b.highwayMaxKm === null || !Number.isFinite(km) || km < 0 || km > 1000) bad('highwayMaxKm');
+  await pool.query("INSERT INTO app_settings (key, value) VALUES ('service_area', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
+    [JSON.stringify({ highwayMaxKm: Math.round(km * 10) / 10 })]);
+  areaCache = { at: 0, v: null };
+  return getServiceArea();
 }
 async function createRequest(b, ip) {
   const fault = oneOf(b.fault, FAULTS, 'fault');
@@ -638,7 +737,8 @@ async function createRequest(b, ip) {
       consent: consent(b.consent), pm, amount: guestFee, payStatus: 'pending' };
   }
   const stationsAll = lat === null ? [] : (await pool.query('SELECT id, lat, lng, available FROM stations')).rows;
-  if (HIGHWAY_MAX_KM > 0 && lat !== null && kmToCorridor({ lat, lng }, stationsAll) > HIGHWAY_MAX_KM) throw new HttpError(422, 'off_road');   // before anything is saved or paid
+  const maxKm = (await getServiceArea()).highwayMaxKm;
+  if (maxKm > 0 && lat !== null && kmToCorridor({ lat, lng }, stationsAll) > maxKm) throw new HttpError(422, 'off_road');   // before anything is saved or paid
   const now = new Date(), id = crypto.randomBytes(12).toString('base64url');
   const ref = await tx(async c => {
     // the new request comes with the closest available station (straight line, instant): its intervenants see it, the others do not.
@@ -702,7 +802,7 @@ async function patchRequest(key, b, who) {
       if (want.driverId === null) {
         r.driver_id = null; r.eta_min = null; move('new'); // back to the pool, so drivers can see and claim it again
       } else {
-        const d = (await c.query('SELECT id, active, station_id, is_broadcast FROM drivers WHERE id = $1', [want.driverId])).rows[0];
+        const d = (await c.query('SELECT id, active, station_id, is_broadcast, team_sub_required, team_sub_until FROM drivers WHERE id = $1', [want.driverId])).rows[0];
         if (!d || !d.active || (S && d.station_id !== S)) bad('driverId');
         const categoryId = ('broadcastCategoryId' in want) ? want.broadcastCategoryId : r.broadcast_category_id;
         const no = await eligibility(c, d, categoryId);
@@ -813,9 +913,396 @@ async function createBroadcastDriver(b, who) {
   const st = station ? (await pool.query('SELECT nm FROM stations WHERE id=$1', [station])).rows[0] : null;
   return { ...d, stationNm: st ? st.nm : null };
 }
+/* ---- Team subscription ----
+   Intervenants and services who joined through /join.html pay a plan set by the administrator (Tarifs tab). Until a plan is paid and
+   validated, or the administrator grants a free forfait, a member who is "required" no longer receives new jobs and cannot propose
+   himself; the missions he already holds can always be finished. Members created by an administrator are not required unless asked. */
+const TEAM_PM = ['cash', 'baridi'], TEAM_KINDS = ['intervention', 'service'];
+const TEAM_PROOF = ['baridi'];          // a transfer must come with the proof of payment (photo of the receipt) before an administrator can validate it; cash is handed over in person
+async function teamSubSettings(q = pool) {
+  const row = (await q.query("SELECT value FROM app_settings WHERE key = 'team_sub'")).rows[0];
+  return { required: !(row && row.value && row.value.required === false) };      // default: new members must subscribe
+}
+const teamSubState = d => {
+  const until = d.team_sub_until ? new Date(d.team_sub_until) : null, active = !!until && until.getTime() > Date.now();
+  const blocked = !!d.team_sub_required && !active;
+  return { required: !!d.team_sub_required, active, until: until ? until.toISOString() : null, blocked, payOnly: blocked && !until };   // payOnly = never paid: the account stays closed (payment screen only) until the administration validates
+};
+async function driverKind(q, id) {          // a member whose specialities are all "service" pays the service plans
+  const { rows } = await q.query('SELECT bc.kind FROM driver_categories dc JOIN broadcast_categories bc ON bc.id = dc.category_id WHERE dc.driver_id = $1', [id]);
+  return rows.length && rows.every(x => x.kind === 'service') ? 'service' : 'intervention';
+}
+const teamSubRow = x => ({ id: x.id, planNm: x.plan_nm, days: x.days, amount: x.amount, method: x.method, status: x.status,
+  startsAt: x.starts_at || null, endsAt: x.ends_at || null, note: x.note || null, createdAt: x.created_at });
+async function driverSubscription(d) {
+  const kind = await driverKind(pool, d.id);
+  const [plans, pend, hist] = await Promise.all([
+    pool.query('SELECT id, nm, days, amount FROM team_sub_plans WHERE active AND kind = $1 ORDER BY ord, days, id', [kind]),
+    pool.query("SELECT s.*, (SELECT count(*)::int FROM team_sub_proofs p WHERE p.sub_id = s.id) AS proofs FROM team_subscriptions s WHERE s.driver_id = $1 AND s.status = 'pending'", [d.id]),
+    pool.query("SELECT * FROM team_subscriptions WHERE driver_id = $1 AND status <> 'pending' ORDER BY created_at DESC LIMIT 5", [d.id])]);
+  return { ...teamSubState(d), kind, plans: plans.rows, pending: pend.rows[0] ? { ...teamSubRow(pend.rows[0]), proofs: pend.rows[0].proofs, proofRequired: TEAM_PROOF.includes(pend.rows[0].method) } : null, history: hist.rows.map(teamSubRow), bank: BANK };
+}
+async function extendTeamSub(c, driverId, days) {      // a new period starts when the current one ends: renewing early never loses days
+  const cur = (await c.query('SELECT team_sub_until FROM drivers WHERE id = $1 FOR UPDATE', [driverId])).rows[0];
+  const now = Date.now(), start = new Date(cur && cur.team_sub_until && cur.team_sub_until.getTime() > now ? cur.team_sub_until.getTime() : now);
+  const ends = new Date(start.getTime() + days * 86400000);
+  await c.query('UPDATE drivers SET team_sub_until = $2, updated_at = now() WHERE id = $1', [driverId, ends]);
+  return { start, ends };
+}
+async function driverSubscribe(d, b) {
+  const planId = int(b.planId, 1, 2147483647, 'planId'), method = oneOf(b.method, TEAM_PM, 'method');
+  return tx(async c => {
+    await c.query('SELECT 1 FROM drivers WHERE id = $1 FOR UPDATE', [d.id]);                       // two taps at once = one request
+    const plan = (await c.query('SELECT * FROM team_sub_plans WHERE id = $1 AND active AND kind = $2', [planId, await driverKind(c, d.id)])).rows[0];
+    if (!plan) throw new HttpError(404, 'no_plan');
+    if ((await c.query("SELECT 1 FROM team_subscriptions WHERE driver_id = $1 AND status = 'pending'", [d.id])).rowCount) throw new HttpError(409, 'sub_pending');
+    if (plan.amount === 0) {                                                                        // a free plan needs no payment and no validation
+      const { start, ends } = await extendTeamSub(c, d.id, plan.days);
+      await c.query("INSERT INTO team_subscriptions (driver_id, plan_id, plan_nm, days, amount, method, status, starts_at, ends_at, decided_by, decided_at) VALUES ($1,$2,$3,$4,0,'forfait','active',$5,$6,'system',now())",
+        [d.id, plan.id, plan.nm, plan.days, start, ends]);
+      return { status: 'active' };
+    }
+    await c.query('INSERT INTO team_subscriptions (driver_id, plan_id, plan_nm, days, amount, method) VALUES ($1,$2,$3,$4,$5,$6)', [d.id, plan.id, plan.nm, plan.days, plan.amount, method]);
+    return { status: 'pending' };
+  });
+}
+async function addTeamSubProof(d, req, ip) {            // the member attaches the proof of his transfer to his pending request
+  if (blocked('tsproof:' + ip, 30)) throw new HttpError(429, 'too_many');
+  const buf = await readRaw(req, PROOF_MAX);
+  count('tsproof:' + ip, 3600000);
+  if (!buf.length) bad('file');
+  const mime = sniffFile(buf);
+  if (!mime || mime === 'image/gif') throw new HttpError(415, 'bad_file');             // photo (JPEG, PNG, WebP) or PDF only
+  return tx(async c => {
+    const sub = (await c.query("SELECT id FROM team_subscriptions WHERE driver_id = $1 AND status = 'pending' FOR UPDATE", [d.id])).rows[0];
+    if (!sub) throw new HttpError(404, 'no_pending');
+    const n = (await c.query('SELECT count(*)::int AS n FROM team_sub_proofs WHERE sub_id = $1', [sub.id])).rows[0].n;
+    if (n >= PROOF_PER_ITEM) throw new HttpError(429, 'too_many_proofs');
+    const id = crypto.randomBytes(15).toString('base64url');
+    await c.query('INSERT INTO team_sub_proofs (id, sub_id, mime, size, data) VALUES ($1,$2,$3,$4,$5)', [id, sub.id, mime, buf.length, buf]);
+    return { id, mime, size: buf.length, n: n + 1 };
+  });
+}
+async function teamSubProofFile(id, S) {                // administrator: open one proof (a station administrator only sees his own members')
+  const p = (await pool.query('SELECT p.mime, p.size, p.data, p.id, d.station_id FROM team_sub_proofs p JOIN team_subscriptions s ON s.id = p.sub_id JOIN drivers d ON d.id = s.driver_id WHERE p.id = $1', [id])).rows[0];
+  if (!p || (S && p.station_id !== S)) throw new HttpError(404, 'not_found');
+  return p;
+}
+async function driverSubCancel(d) {
+  await pool.query("DELETE FROM team_subscriptions WHERE driver_id = $1 AND status = 'pending'", [d.id]);
+  return { ok: true };
+}
+async function decideTeamSub(id, b, who, S) {            // administrator: the member paid (cash / Baridi Mob / CCP) → validate, or refuse
+  if (!UUID.test(id)) throw new HttpError(404, 'not_found');
+  const action = oneOf(b.action, ['validate', 'refuse'], 'action');
+  const note = b.note == null || b.note === '' ? null : str(b.note, 1, 300, 'note');
+  const out = await tx(async c => {
+    const x = (await c.query('SELECT s.*, d.station_id FROM team_subscriptions s JOIN drivers d ON d.id = s.driver_id WHERE s.id = $1 FOR UPDATE OF s', [id.toLowerCase()])).rows[0];
+    if (!x || (S && x.station_id !== S)) throw new HttpError(404, 'not_found');
+    if (x.status !== 'pending') throw new HttpError(409, 'already_decided');
+    if (action === 'validate' && TEAM_PROOF.includes(x.method) && !(await c.query('SELECT 1 FROM team_sub_proofs WHERE sub_id = $1 LIMIT 1', [x.id])).rowCount) throw new HttpError(409, 'proof_required');
+    if (action === 'refuse') {
+      await c.query("UPDATE team_subscriptions SET status = 'refused', decided_by = $2, decided_at = now(), note = $3 WHERE id = $1", [x.id, who.username, note]);
+      return { id: x.id, status: 'refused' };
+    }
+    const { start, ends } = await extendTeamSub(c, x.driver_id, x.days);
+    await c.query("UPDATE team_subscriptions SET status = 'active', starts_at = $2, ends_at = $3, decided_by = $4, decided_at = now(), note = $5 WHERE id = $1", [x.id, start, ends, who.username, note]);
+    return { id: x.id, status: 'active', endsAt: ends };
+  });
+  void subSms(out);
+  return out;
+}
+async function setDriverSubscription(id, b, who, S) {    // administrator: require / do not require, grant a free forfait, end the period now
+  const d0 = (await pool.query('SELECT station_id FROM drivers WHERE id = $1 AND is_broadcast = true', [id])).rows[0];
+  if (!d0 || (S && d0.station_id !== S)) throw new HttpError(404, 'not_found');
+  if (!('required' in b) && b.grantDays === undefined && b.endNow !== true) bad('body');
+  if ('required' in b && typeof b.required !== 'boolean') bad('required');
+  const days = b.grantDays === undefined ? null : int(b.grantDays, 1, 3660, 'grantDays');
+  const note = b.note == null || b.note === '' ? null : str(b.note, 1, 300, 'note');
+  let grantedId = null;
+  const out = await tx(async c => {
+    if ('required' in b) await c.query('UPDATE drivers SET team_sub_required = $2, updated_at = now() WHERE id = $1', [id, b.required]);
+    if (days) {
+      const { start, ends } = await extendTeamSub(c, id, days);
+      grantedId = (await c.query("INSERT INTO team_subscriptions (driver_id, plan_nm, days, amount, method, status, starts_at, ends_at, decided_by, decided_at, note) VALUES ($1,'Forfait offert',$2,0,'forfait','active',$3,$4,$5,now(),$6) RETURNING id",
+        [id, days, start, ends, who.username, note])).rows[0].id;
+    }
+    if (b.endNow === true) await c.query('UPDATE drivers SET team_sub_until = now(), updated_at = now() WHERE id = $1 AND team_sub_until > now()', [id]);
+    const d = (await c.query('SELECT team_sub_required, team_sub_until FROM drivers WHERE id = $1', [id])).rows[0];
+    return teamSubState(d);
+  });
+  if (grantedId) void subSms({ id: grantedId });
+  return out;
+}
+async function getTeamPlans() {
+  const { rows } = await pool.query('SELECT id, kind, nm, days, amount, active FROM team_sub_plans ORDER BY kind, ord, days, id');
+  return { required: (await teamSubSettings()).required, plans: rows };
+}
+async function saveTeamPlans(b) {
+  if (!b || typeof b.required !== 'boolean') bad('required');
+  if (!Array.isArray(b.plans) || b.plans.length > 60) bad('plans');
+  const clean = b.plans.map(p => {
+    if (!p || typeof p !== 'object') bad('plans');
+    return { id: p.id == null ? null : int(p.id, 1, 2147483647, 'id'), kind: oneOf(p.kind, TEAM_KINDS, 'kind'), nm: str(p.nm, 1, 60, 'nm'),
+      days: int(p.days, 1, 3660, 'days'), amount: int(p.amount, 0, 100000000, 'amount'), active: p.active !== false };
+  });
+  await tx(async c => {
+    await c.query("INSERT INTO app_settings (key, value) VALUES ('team_sub', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()", [JSON.stringify({ required: b.required })]);
+    await c.query('DELETE FROM team_sub_plans WHERE NOT (id = ANY($1::int[]))', [clean.filter(p => p.id).map(p => p.id)]);
+    let ord = 0;
+    for (const p of clean) {
+      ord++;
+      if (p.id) {
+        const r = await c.query('UPDATE team_sub_plans SET kind = $2, nm = $3, days = $4, amount = $5, active = $6, ord = $7 WHERE id = $1', [p.id, p.kind, p.nm, p.days, p.amount, p.active, ord]);
+        if (!r.rowCount) throw new HttpError(404, 'not_found');
+      } else await c.query('INSERT INTO team_sub_plans (kind, nm, days, amount, active, ord) VALUES ($1,$2,$3,$4,$5,$6)', [p.kind, p.nm, p.days, p.amount, p.active, ord]);
+    }
+  });
+  return getTeamPlans();
+}
+/* ---- SMS notifications (gateway account in .env, see sms.js; the administrator chooses what is sent and the texts) ---- */
+async function smsSettings() {
+  const row = (await pool.query("SELECT value FROM app_settings WHERE key = 'sms'")).rows[0], v = (row && row.value) || {};
+  const events = {}, templates = {}, custom = {};
+  for (const e of sms.EVENTS) events[e] = v.events && e in v.events ? v.events[e] === true : sms.DEFAULT_ON[e];
+  for (const l of sms.LANGS) {
+    templates[l] = {}; custom[l] = {};
+    for (const e of sms.EVENTS) { const t = v.templates && v.templates[l] && v.templates[l][e]; custom[l][e] = typeof t === 'string' && t.trim() !== ''; templates[l][e] = custom[l][e] ? t : sms.DEFAULTS[l][e]; }
+  }
+  return { enabled: v.enabled === true, events, templates, custom };
+}
+/* ---- SMS gateway settings made in the admin panel. They win over .env, an empty field falls back to .env.
+   Secrets (Twilio token, gateway address with its key, headers) are stored encrypted with a key derived from SESSION_SECRET
+   and are never sent back to the screen: it only shows that one is set. ---- */
+const smsKey = () => crypto.createHash('sha256').update('scrv-sms-gateway:' + SESSION_SECRET).digest();
+function sealSecret(v) {
+  const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', smsKey(), iv), ct = Buffer.concat([c.update(String(v), 'utf8'), c.final()]);
+  return ['v1', iv, c.getAuthTag(), ct].map(x => Buffer.isBuffer(x) ? x.toString('base64url') : x).join('.');
+}
+function openSecret(s) {
+  try {
+    const [v, iv, tag, ct] = String(s).split('.'); if (v !== 'v1') return null;
+    const d = crypto.createDecipheriv('aes-256-gcm', smsKey(), Buffer.from(iv, 'base64url')); d.setAuthTag(Buffer.from(tag, 'base64url'));
+    return Buffer.concat([d.update(Buffer.from(ct, 'base64url')), d.final()]).toString('utf8');
+  } catch (e) { return null; }
+}
+const SMS_GW_PROVIDERS = ['', 'none', 'twilio', 'http'];
+const SMS_PH = /\{(?:to|digits|local|text|from)\}/g;
+async function smsGwRaw() { const r = (await pool.query("SELECT value FROM app_settings WHERE key = 'sms_gateway'")).rows[0]; return (r && r.value) || {}; }
+function smsEnvFrom(g) {
+  const e = { ...process.env }, put = (k, v) => { if (typeof v === 'string' && v !== '') e[k] = v; };
+  put('SMS_PROVIDER', g.provider);
+  put('TWILIO_FROM', g.sender); put('SMS_SENDER', g.sender);
+  if (g.sender && !g.twilioService) delete e.TWILIO_MESSAGING_SERVICE_SID;       // a sender typed here must not be overruled by a service left in .env
+  put('TWILIO_ACCOUNT_SID', g.twilioSid); put('TWILIO_MESSAGING_SERVICE_SID', g.twilioService);
+  put('TWILIO_AUTH_TOKEN', g.twilioToken ? openSecret(g.twilioToken) : '');
+  put('SMS_HTTP_URL', g.httpUrl ? openSecret(g.httpUrl) : ''); put('SMS_HTTP_HEADERS', g.httpHeaders ? openSecret(g.httpHeaders) : '');
+  put('SMS_HTTP_METHOD', g.httpMethod); put('SMS_HTTP_BODY', g.httpBody); put('SMS_HTTP_CONTENT_TYPE', g.httpCtype); put('SMS_HTTP_OK_REGEX', g.httpOk);
+  return e;
+}
+async function reloadSms() {
+  const g = await smsGwRaw();
+  SMS = sms.load(smsEnvFrom(g));
+  SMS_SITE = typeof g.siteUrl === 'string' ? g.siteUrl : '';
+}
+const smsSite = () => SMS_SITE || PUBLIC_URL;
+function smsGwPublic(g) {
+  const env = process.env, url = g.httpUrl ? openSecret(g.httpUrl) : null, hdr = g.httpHeaders ? openSecret(g.httpHeaders) : null;
+  let names = []; try { names = Object.keys(JSON.parse(hdr || '{}')); } catch (e) { names = []; }
+  let host = ''; try { host = new URL(String(url || '').replace(SMS_PH, 'x')).origin + '/…'; } catch (e) { host = ''; }
+  return {
+    provider: g.provider || '', sender: g.sender || '', siteUrl: g.siteUrl || '',
+    twilio: { sid: g.twilioSid || '', service: g.twilioService || '', tokenSet: !!g.twilioToken, tokenReadable: !g.twilioToken || openSecret(g.twilioToken) !== null },
+    http: { urlSet: !!g.httpUrl, urlReadable: !g.httpUrl || url !== null, urlHost: host, method: g.httpMethod || '', body: g.httpBody || '', contentType: g.httpCtype || '',
+            headersSet: !!g.httpHeaders, headerNames: names, okRegex: g.httpOk || '' },
+    env: { provider: String(env.SMS_PROVIDER || '').toLowerCase(), publicUrl: !!env.PUBLIC_URL, sender: !!(env.TWILIO_FROM || env.SMS_SENDER), twilio: !!(env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN), http: !!env.SMS_HTTP_URL },
+  };
+}
+const SMS_SENDER_RE = /^[+0-9A-Za-z][0-9A-Za-z +._-]{0,19}$/, SMS_SID_RE = /^[A-Za-z0-9]{10,64}$/;
+async function saveSmsGateway(b) {
+  if (!b || typeof b !== 'object' || Array.isArray(b)) bad('body');
+  const g = { ...(await smsGwRaw()) };
+  const opt = (v, max, re, field) => {
+    if (v == null || v === '') return '';
+    if (typeof v !== 'string') bad(field);
+    v = v.trim(); if (v.length > max || /\u0000/.test(v) || (re && !re.test(v))) bad(field);
+    return v;
+  };
+  if ('provider' in b) { if (!SMS_GW_PROVIDERS.includes(b.provider)) bad('provider'); g.provider = b.provider; }
+  if ('sender' in b) g.sender = opt(b.sender, 20, SMS_SENDER_RE, 'sender');
+  if ('siteUrl' in b) {
+    let u = opt(b.siteUrl, 120, null, 'siteUrl').replace(/\/+$/, '');
+    if (u && !/^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?(?:\/[A-Za-z0-9._~\/-]*)?$/.test(u)) bad('siteUrl');
+    g.siteUrl = u;
+  }
+  const tw = b.twilio && typeof b.twilio === 'object' ? b.twilio : {}, ht = b.http && typeof b.http === 'object' ? b.http : {};
+  if ('sid' in tw) g.twilioSid = opt(tw.sid, 64, SMS_SID_RE, 'twilioSid');
+  if ('service' in tw) g.twilioService = opt(tw.service, 64, SMS_SID_RE, 'twilioService');
+  if (tw.token) g.twilioToken = sealSecret(opt(tw.token, 200, /^\S{8,200}$/, 'twilioToken'));
+  if ('method' in ht) { const m = opt(ht.method, 4, null, 'httpMethod').toUpperCase(); if (m && !['GET', 'POST'].includes(m)) bad('httpMethod'); g.httpMethod = m; }
+  if ('body' in ht) g.httpBody = opt(ht.body, 600, null, 'httpBody');
+  if ('contentType' in ht) g.httpCtype = opt(ht.contentType, 80, /^[\w\/+.\-; =]+$/, 'httpContentType');
+  if ('okRegex' in ht) { const r = opt(ht.okRegex, 200, null, 'httpOk'); if (r) { try { new RegExp(r); } catch (e) { bad('httpOk'); } } g.httpOk = r; }
+  if (ht.url) {
+    const u = opt(ht.url, 700, /^https?:\/\/\S+$/, 'httpUrl'); let host;
+    try { host = new URL(u.replace(SMS_PH, 'x')).hostname; } catch (e) { bad('httpUrl'); }
+    if (/^(169\.254\.|metadata\.google\.internal$)/i.test(host)) bad('httpUrl');
+    g.httpUrl = sealSecret(u);
+  }
+  if (ht.headers) {
+    let o; try { o = JSON.parse(String(ht.headers)); } catch (e) { bad('httpHeaders'); }
+    if (!o || typeof o !== 'object' || Array.isArray(o) || Object.keys(o).length > 10 || !Object.entries(o).every(([k, v]) => /^[A-Za-z0-9-]{1,40}$/.test(k) && typeof v === 'string' && v.length <= 300 && !/[\r\n]/.test(v))) bad('httpHeaders');
+    g.httpHeaders = sealSecret(JSON.stringify(o));
+  }
+  for (const k of Array.isArray(b.clear) ? b.clear : []) { if (!['twilioToken', 'httpUrl', 'httpHeaders'].includes(k)) bad('clear'); delete g[k]; }
+  await pool.query("INSERT INTO app_settings (key, value) VALUES ('sms_gateway', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()", [JSON.stringify(g)]);
+  await reloadSms();
+  return getSmsAdmin();
+}
+
+/* ---- Company configuration made in the admin panel: payment account, online card payment, intervenant application on/off ----
+   Layered over .env: a non-empty saved value wins, an empty one falls back to .env. Secrets are stored encrypted and never shown again. */
+async function cfgRaw(key) { const r = (await pool.query('SELECT value FROM app_settings WHERE key = $1', [key])).rows[0]; return (r && r.value) || {}; }
+async function cfgPut(key, v) { await pool.query('INSERT INTO app_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()', [key, JSON.stringify(v)]); }
+const envBank = () => ({ holder: process.env.PAY_HOLDER || '', ccp: process.env.PAY_CCP || '', rip: process.env.PAY_RIP || '', rib: process.env.PAY_RIB || '' });
+function bankFrom(g) { const e = envBank(), o = {}; for (const k of Object.keys(e)) o[k] = typeof g[k] === 'string' && g[k] !== '' ? g[k] : e[k]; return o; }
+function payEnvFrom(g) {
+  const e = { ...process.env }, put = (k, v) => { if (typeof v === 'string' && v !== '') e[k] = v; };
+  put('PAY_PROVIDER', g.provider); put('SATIM_USERNAME', g.satimUser); put('SATIM_TERMINAL_ID', g.satimTerminal); put('SATIM_API_URL', g.satimUrl);
+  put('SATIM_PASSWORD', g.satimPass ? openSecret(g.satimPass) : ''); put('CHARGILY_SECRET_KEY', g.chargilyKey ? openSecret(g.chargilyKey) : '');
+  put('CHARGILY_MODE', g.chargilyMode); put('CHARGILY_API_URL', g.chargilyUrl);
+  return e;
+}
+async function reloadAppCfg() {
+  BANK = bankFrom(await cfgRaw('bank'));
+  const pg = await cfgRaw('pay_provider');
+  try { PAY = payments.load(payEnvFrom(pg)); } catch (e) { console.error('[scrv] online payment settings:', e.message, '— online payment is OFF'); PAY = { name: 'none', online: false }; }
+  DRIVER_APP_ON = (await cfgRaw('driver_app')).enabled !== false;
+}
+async function getAppCfg() {
+  const pg = await cfgRaw('pay_provider'), eff = payEnvFrom(pg);
+  return {
+    bank: BANK, bankDb: await cfgRaw('bank'),
+    driverApp: { enabled: DRIVER_APP_ON },
+    pay: { provider: pg.provider || '', effective: PAY.name, online: !!PAY.online, envProvider: (process.env.PAY_PROVIDER || 'none').toLowerCase(),
+      satimUser: eff.SATIM_USERNAME || '', satimTerminal: eff.SATIM_TERMINAL_ID || '', satimUrl: pg.satimUrl || '', satimPassSet: !!(pg.satimPass || process.env.SATIM_PASSWORD),
+      chargilyKeySet: !!(pg.chargilyKey || process.env.CHARGILY_SECRET_KEY), chargilyMode: pg.chargilyMode || '', chargilyUrl: pg.chargilyUrl || '' }
+  };
+}
+async function saveAppCfg(b) {
+  if (!b || typeof b !== 'object') bad('body');
+  if (b.bank !== undefined) {
+    const x = b.bank; if (!x || typeof x !== 'object') bad('bank');
+    const o = {}, txt = (k, re) => { const v = String(x[k] == null ? '' : x[k]).replace(/\s+/g, ' ').trim(); if (v !== '' && !re.test(v)) bad('bank.' + k); o[k] = v; };
+    txt('holder', /^[^\u0000-\u001f<>]{1,80}$/u); txt('ccp', /^[\p{L}\p{N} .\-\/]{1,50}$/u);
+    txt('rip', /^[0-9 ]{20,30}$/); txt('rib', /^[0-9 ]{20,30}$/);
+    for (const k of ['rip', 'rib']) if (o[k] && o[k].replace(/ /g, '').length !== 20) bad('bank.' + k);
+    await cfgPut('bank', o);
+  }
+  if (b.driverApp !== undefined) {
+    if (!b.driverApp || typeof b.driverApp.enabled !== 'boolean') bad('driverApp');
+    await cfgPut('driver_app', { enabled: b.driverApp.enabled });
+  }
+  if (b.pay !== undefined) {
+    const x = b.pay; if (!x || typeof x !== 'object') bad('pay');
+    const g = { ...(await cfgRaw('pay_provider')) };
+    const prov = String(x.provider == null ? g.provider || '' : x.provider); if (!['', 'none', 'test', 'satim', 'chargily'].includes(prov)) bad('pay.provider'); g.provider = prov;
+    const url = (k, f) => { if (x[k] === undefined) return; const v = String(x[k]).trim().replace(/\/+$/, ''); if (v !== '' && !/^https?:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?(\/[^\s?#]*)?$/.test(v)) bad('pay.' + f); g[f] = v; };
+    url('satimUrl', 'satimUrl'); url('chargilyUrl', 'chargilyUrl');
+    if (x.satimUser !== undefined) { const v = String(x.satimUser).trim(); if (v !== '' && !/^\S{2,80}$/.test(v)) bad('pay.satimUser'); g.satimUser = v; }
+    if (x.satimTerminal !== undefined) { const v = String(x.satimTerminal).trim(); if (v !== '' && !/^[A-Za-z0-9]{3,30}$/.test(v)) bad('pay.satimTerminal'); g.satimTerminal = v; }
+    if (x.chargilyMode !== undefined) { const v = String(x.chargilyMode); if (!['', 'test', 'live'].includes(v)) bad('pay.chargilyMode'); g.chargilyMode = v; }
+    if (typeof x.satimPass === 'string' && x.satimPass !== '') { if (!/^\S{4,200}$/.test(x.satimPass)) bad('pay.satimPass'); g.satimPass = sealSecret(x.satimPass); }
+    if (typeof x.chargilyKey === 'string' && x.chargilyKey !== '') { if (!/^\S{8,300}$/.test(x.chargilyKey)) bad('pay.chargilyKey'); g.chargilyKey = sealSecret(x.chargilyKey); }
+    for (const k of Array.isArray(x.clear) ? x.clear : []) { if (!['satimPass', 'chargilyKey'].includes(k)) bad('pay.clear'); delete g[k]; }
+    try { payments.load(payEnvFrom(g)); } catch (e) { throw new HttpError(400, 'pay_incomplete', 'pay.' + (prov === 'chargily' ? 'chargilyKey' : 'satimUser')); }     // refuse settings that cannot work
+    await cfgPut('pay_provider', g);
+  }
+  await reloadAppCfg();
+  return getAppCfg();
+}
+async function getSmsAdmin() {
+  const st = await smsSettings();
+  const log = (await pool.query('SELECT id, created_at, event, ref, to_ph, body, status, error FROM sms_log ORDER BY id DESC LIMIT 40')).rows
+    .map(x => ({ id: x.id, at: x.created_at, event: x.event, to: x.to_ph, body: x.body, status: x.status, error: x.error }));
+  return { provider: SMS.name, configured: SMS.configured, missing: SMS.missing || [], publicUrl: smsSite(), urlIsLocal: /^https?:\/\/(localhost|127\.|0\.0\.0\.0)/i.test(smsSite()), gateway: smsGwPublic(await smsGwRaw()),
+    enabled: st.enabled, events: st.events, templates: st.templates, custom: st.custom, defaults: sms.DEFAULTS, eventList: sms.EVENTS, placeholders: sms.PLACEHOLDERS, maxLength: sms.MAX_TEMPLATE, log };
+}
+async function saveSmsAdmin(b) {
+  if (typeof b.enabled !== 'boolean') bad('enabled');
+  if (!b.events || typeof b.events !== 'object' || Array.isArray(b.events)) bad('events');
+  const events = {};
+  for (const e of sms.EVENTS) { if (typeof b.events[e] !== 'boolean') bad('events'); events[e] = b.events[e]; }
+  if (!b.templates || typeof b.templates !== 'object' || Array.isArray(b.templates)) bad('templates');
+  const templates = {};
+  for (const l of sms.LANGS) {
+    templates[l] = {};
+    for (const e of sms.EVENTS) {
+      const t = b.templates[l] && b.templates[l][e];
+      if (t == null || t === '') { templates[l][e] = ''; continue; }                       // empty = the default text
+      if (typeof t !== 'string' || t.length > sms.MAX_TEMPLATE || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(t)) bad('templates');
+      templates[l][e] = t.trim();
+    }
+  }
+  await pool.query("INSERT INTO app_settings (key, value) VALUES ('sms', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()", [JSON.stringify({ enabled: b.enabled, events, templates })]);
+  return getSmsAdmin();
+}
+async function logSms(r) {
+  try {
+    await pool.query('INSERT INTO sms_log (event, ref, to_ph, body, provider, status, error, provider_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [r.event, r.ref || null, r.to_ph || null, r.body || null, r.provider || null, r.status, r.error || null, r.provider_id || null]);
+    await pool.query('DELETE FROM sms_log WHERE id < (SELECT max(id) - 1000 FROM sms_log)');
+  } catch (e) { console.error('[scrv] sms log failed:', e.message); }
+  return r.status;
+}
+const smsDate = v => v ? new Intl.DateTimeFormat('fr-FR', { timeZone: APP_TZ, day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(v)) : '';
+async function notifySms(event, { ph, lang, ref, vars }) {      // never throws and never blocks the action that triggered it
+  try {
+    const st = await smsSettings();
+    if (!st.enabled || !st.events[event]) return null;
+    const l = sms.LANGS.includes(lang) ? lang : 'fr';
+    const body = sms.render(st.templates[l][event], { url: smsSite(), ...vars });
+    const to = sms.toE164(ph), base = { event, ref, to_ph: to || String(ph || '').slice(0, 30), body, provider: SMS.name };
+    if (!to) return logSms({ ...base, status: 'failed', error: 'invalid_number' });
+    if (!SMS.configured) return logSms({ ...base, status: 'skipped', error: 'no_provider' });
+    try { const r = await SMS.send(to, body); return await logSms({ ...base, status: 'sent', provider_id: r && r.id }); }
+    catch (e) { return await logSms({ ...base, status: 'failed', error: String((e && e.message) || e).slice(0, 200) }); }
+  } catch (e) { console.error('[scrv] sms notify failed:', e.message); return null; }
+}
+async function applicationSmsData(id) {
+  const a = (await pool.query('SELECT id, nm, ph, lang, status, reject_reason FROM broadcast_applications WHERE id = $1', [id])).rows[0];
+  return a || null;
+}
+async function applicationSms(event, id) {
+  const a = await applicationSmsData(id); if (!a) return null;
+  return notifySms(event, { ph: a.ph, lang: a.lang, ref: String(a.id), vars: { nm: a.nm, reason: a.reject_reason || '' } });
+}
+async function subSms(out) {              // a team subscription was validated / refused / granted
+  const x = (await pool.query('SELECT s.id, s.status, s.plan_nm, s.ends_at, s.note, d.ph, d.nm, (SELECT a.lang FROM broadcast_applications a WHERE a.driver_id = d.id ORDER BY a.created_at DESC LIMIT 1) AS lang FROM team_subscriptions s JOIN drivers d ON d.id = s.driver_id WHERE s.id = $1', [out.id])).rows[0];
+  if (!x) return null;
+  const ev = x.status === 'active' ? 'sub_validated' : x.status === 'refused' ? 'sub_refused' : null; if (!ev) return null;
+  return notifySms(ev, { ph: x.ph, lang: x.lang, ref: String(x.id), vars: { nm: x.nm, plan: x.plan_nm, until: smsDate(x.ends_at), reason: x.note || '' } });
+}
+async function smsTest(b, ip) {           // administrator: one test message through the real gateway
+  if (blocked('smstest:' + ip, 10)) throw new HttpError(429, 'too_many');
+  const to = sms.toE164(b && b.to); if (!to) bad('to');
+  const l = sms.LANGS.includes(b.lang) ? b.lang : 'fr';
+  count('smstest:' + ip, 3600000);
+  if (!SMS.configured) return { ok: false, error: 'no_provider' };
+  const text = { fr: 'S.C.R.V : SMS de test. La passerelle fonctionne.', en: 'S.C.R.V: test SMS. The gateway works.', ar: 'S.C.R.V: رسالة تجريبية. البوابة تعمل.' }[l];
+  try { await SMS.send(to, text); await logSms({ event: 'test', to_ph: to, body: text, provider: SMS.name, status: 'sent' }); return { ok: true, to }; }
+  catch (e) { const error = String((e && e.message) || e).slice(0, 200); await logSms({ event: 'test', to_ph: to, body: text, provider: SMS.name, status: 'failed', error }); return { ok: false, error }; }
+}
+async function applicationSmsText(id) {  // the same message, to send by hand from the administrator's own phone (no gateway needed)
+  if (!UUID.test(id)) throw new HttpError(404, 'not_found');
+  const a = await applicationSmsData(id.toLowerCase());
+  if (!a || a.status === 'pending') throw new HttpError(404, 'not_found');
+  const st = await smsSettings(), l = sms.LANGS.includes(a.lang) ? a.lang : 'fr', ev = a.status === 'approved' ? 'app_approved' : 'app_rejected';
+  return { to: sms.toE164(a.ph) || a.ph, body: sms.render(st.templates[l][ev], { url: smsSite(), nm: a.nm, reason: a.reject_reason || '' }) };
+}
 /* ---- Join requests: external intervenants / services ask to be part of the team; an administrator checks the documents ---- */
 const APP_DOC_LABELS = ['id', 'license', 'insurance', 'other'], APP_DOCS_MAX = 6;
-const APP_COLS = `a.id, a.kind, a.nm, a.company, a.ph, a.email, a.address, a.message, a.categories, a.status, a.reject_reason, a.reviewed_by, a.reviewed_at, a.driver_id, a.created_at`;
+const APP_COLS = `a.id, a.kind, a.nm, a.company, a.ph, a.email, a.address, a.message, a.categories, a.status, a.reject_reason, a.reviewed_by, a.reviewed_at, a.driver_id, a.created_at, a.lang`;
 async function appCategories(list, kind) {
   if (!Array.isArray(list) || !list.length || list.length > 12 || !list.every(x => typeof x === 'string' && UUID.test(x))) bad('categories');
   const ids = [...new Set(list.map(x => x.toLowerCase()))];
@@ -832,12 +1319,13 @@ async function createApplication(b, ip) {
   let email = opt(b.email, 120, 'email'); if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) bad('email');
   if (b.agree !== true) throw new HttpError(400, 'consent');
   const categories = await appCategories(b.categories, kind);
-  if ((await pool.query('SELECT 1 FROM drivers WHERE ph = $1', [ph])).rowCount) throw new HttpError(409, 'duplicate_phone');
+  if ((await pool.query("SELECT 1 FROM drivers WHERE regexp_replace(ph, '[ ()-]', '', 'g') = ANY($1)", [sms.phoneVariants(ph)])).rowCount) throw new HttpError(409, 'duplicate_phone');
   count('apply:' + ip, 3600000);
+  const lang = ['fr', 'en', 'ar'].includes(b.lang) ? b.lang : 'fr';
   const { salt, pinHash } = await pinFields(pin), ticket = crypto.randomBytes(18).toString('base64url');
   try {
-    await pool.query(`INSERT INTO broadcast_applications (id, ticket, kind, nm, company, ph, email, address, message, categories, salt, pin_hash)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, [crypto.randomUUID(), ticket, kind, nm, company, ph, email, address, message, categories, salt, pinHash]);
+    await pool.query(`INSERT INTO broadcast_applications (id, ticket, kind, nm, company, ph, email, address, message, categories, salt, pin_hash, lang)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, [crypto.randomUUID(), ticket, kind, nm, company, ph, email, address, message, categories, salt, pinHash, lang]);
   } catch (e) { if (e.code === '23505') throw new HttpError(409, 'already_pending'); throw e; }
   return { ticket };
 }
@@ -867,6 +1355,37 @@ async function applicationStatus(ticket) {
   if (!a) throw new HttpError(404, 'not_found');
   return { status: a.status, reason: a.status === 'rejected' ? a.reject_reason : null, nm: a.nm, ph: a.ph, docs: a.docs };
 }
+async function driverLogin(b, ip) {
+  const ph = String(b.ph || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const pin = typeof b.pin === 'string' || typeof b.pin === 'number' ? String(b.pin) : '';
+  // Three counters, failures only: per IP, per phone+IP (stops one attacker), per phone per day (stops many IPs).
+  // A stranger can no longer lock a driver out from one IP; an admin PIN reset clears the counters.
+  const kIp = 'dlogin-ip:' + ip, kPair = 'dlogin-pair:' + ph + '|' + ip, kPh = 'dlogin-ph:' + ph;
+  if (blocked(kIp, 20) || blocked(kPair, 5) || blocked(kPh, 50)) throw new HttpError(429, 'too_many');
+  // the same number may be typed 0661…, +213661… or 213661…: all of them find the same account
+  const rows = (await pool.query("SELECT * FROM drivers WHERE regexp_replace(ph, '[ ()-]', '', 'g') = ANY($1) ORDER BY created_at LIMIT 3", [sms.phoneVariants(ph)])).rows;
+  let d = null;
+  for (const r of rows) if (await checkPin(r, pin)) { d = r; break; }
+  if (!rows.length) await checkPin(null, pin);                         // same cost whether the number exists or not
+  if (!d) { count(kIp, 900000); count(kPair, 900000); count(kPh, DAY_MS); throw new HttpError(401, 'bad_login'); }
+  hits.delete(kPair);
+  if (!d.active) { const e = new HttpError(403, 'driver_inactive'); e.driver = d; throw e; }      // right PIN, account switched off: tell him why and whom to call
+  if (!DRIVER_APP_ON) throw new HttpError(503, 'driver_app_off');
+  return { token: driverToken(d), driver: pubDriver(d) };
+}
+let DRIVER_APP_ON = true;
+async function entryLogin(b, ip) {       // one login for everybody: a member signs in at once, an applicant sees where the request stands
+  try { return { state: 'member', ...(await driverLogin(b, ip)) }; }
+  catch (e) {
+    if (e instanceof HttpError && e.code === 'driver_inactive' && e.driver) {
+      const co = await getCompany();
+      return { state: 'inactive', nm: e.driver.nm, reason: e.driver.inactive_reason || null, contact: { phone: String(co.phone || ''), email: String(co.email || '') } };
+    }
+    if (!(e instanceof HttpError) || e.code !== 'bad_login') throw e;
+  }
+  try { return { state: 'application', ...(await trackApplication(b, ip)) }; }
+  catch (e) { if (e instanceof HttpError && e.code === 'track_bad') throw new HttpError(401, 'bad_login'); throw e; }   // unknown number and wrong PIN look the same
+}
 async function trackApplication(b, ip) {       // follow a request with the phone number and the PIN chosen at registration
   const ph = String(b && b.ph || '').replace(/[ ()-]/g, ''), pin = String(b && b.pin || '');
   if (!/^\+?[0-9]{8,20}$/.test(ph) || !/^[0-9]{6,8}$/.test(pin)) throw new HttpError(401, 'track_bad');
@@ -876,7 +1395,7 @@ async function trackApplication(b, ip) {       // follow a request with the phon
   const rows = (await pool.query(`SELECT a.ticket, a.status, a.reject_reason, a.nm, a.ph, COALESCE(d.salt, a.salt) AS salt, COALESCE(d.pin_hash, a.pin_hash) AS pin_hash,
       (SELECT count(*)::int FROM broadcast_application_docs x WHERE x.application_id = a.id) AS docs
     FROM broadcast_applications a LEFT JOIN drivers d ON d.id = a.driver_id
-    WHERE regexp_replace(a.ph, '[ ()-]', '', 'g') = $1 ORDER BY a.created_at DESC LIMIT 5`, [ph])).rows;
+    WHERE regexp_replace(a.ph, '[ ()-]', '', 'g') = ANY($1) ORDER BY a.created_at DESC LIMIT 5`, [sms.phoneVariants(ph)])).rows;
   for (const a of rows) {
     if (!a.salt || !a.pin_hash) continue;
     if (sameSecret(await hashPin(pin, a.salt), a.pin_hash))
@@ -889,16 +1408,17 @@ async function trackApplication(b, ip) {       // follow a request with the phon
 async function listApplications(q) {
   const st = q.get('status');
   const { rows } = await pool.query(`SELECT ${APP_COLS},
-      COALESCE((SELECT json_agg(json_build_object('id', d.id, 'label', d.label, 'mime', d.mime, 'size', d.size) ORDER BY d.created_at) FROM broadcast_application_docs d WHERE d.application_id = a.id), '[]'::json) AS docs
+      COALESCE((SELECT json_agg(json_build_object('id', d.id, 'label', d.label, 'mime', d.mime, 'size', d.size) ORDER BY d.created_at) FROM broadcast_application_docs d WHERE d.application_id = a.id), '[]'::json) AS docs,
+      (SELECT json_build_object('status', l.status, 'at', l.created_at, 'error', l.error) FROM sms_log l WHERE l.ref = a.id::text ORDER BY l.id DESC LIMIT 1) AS sms
     FROM broadcast_applications a WHERE ($1::text IS NULL OR a.status = $1) ORDER BY (a.status = 'pending') DESC, a.created_at DESC LIMIT 300`, [['pending', 'approved', 'rejected'].includes(st) ? st : null]);
   return rows.map(a => ({ id: a.id, kind: a.kind, nm: a.nm, company: a.company, ph: a.ph, email: a.email, address: a.address, message: a.message,
-    categories: a.categories || [], status: a.status, rejectReason: a.reject_reason, reviewedBy: a.reviewed_by, reviewedAt: a.reviewed_at, driverId: a.driver_id, createdAt: a.created_at, docs: a.docs }));
+    categories: a.categories || [], status: a.status, rejectReason: a.reject_reason, reviewedBy: a.reviewed_by, reviewedAt: a.reviewed_at, driverId: a.driver_id, createdAt: a.created_at, lang: a.lang || 'fr', sms: a.sms || null, docs: a.docs }));
 }
 async function approveApplication(id, b, who) {
   if (!UUID.test(id)) throw new HttpError(404, 'not_found');
   if (b.verified !== true) bad('verified');                     // the administrator confirms the documents were checked
   const station = await stationRef(b.stationId, 'stationId');
-  return tx(async c => {
+  const res = await tx(async c => {
     const a = (await c.query('SELECT * FROM broadcast_applications WHERE id = $1 FOR UPDATE', [id.toLowerCase()])).rows[0];
     if (!a) throw new HttpError(404, 'not_found');
     if (a.status !== 'pending') throw new HttpError(409, 'already_decided');
@@ -909,12 +1429,14 @@ async function approveApplication(id, b, who) {
     if ((await c.query('SELECT count(*)::int AS n FROM broadcast_categories WHERE id = ANY($1::uuid[])', [cats])).rows[0].n !== cats.length) bad('categories');
     const did = crypto.randomUUID();
     try {
-      await c.query('INSERT INTO drivers (id, nm, ph, active, salt, pin_hash, created_at, station_id, is_broadcast) VALUES ($1,$2,$3,true,$4,$5,now(),$6,true)', [did, a.nm, a.ph, a.salt, a.pin_hash, station]);
+      await c.query('INSERT INTO drivers (id, nm, ph, active, salt, pin_hash, created_at, station_id, is_broadcast, team_sub_required) VALUES ($1,$2,$3,true,$4,$5,now(),$6,true,$7)', [did, a.nm, a.ph, a.salt, a.pin_hash, station, (await teamSubSettings(c)).required]);
     } catch (e) { if (e.code === '23505') throw new HttpError(409, 'duplicate_phone'); throw e; }
     for (const cid of cats) await c.query('INSERT INTO driver_categories (driver_id, category_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [did, cid]);
     await c.query("UPDATE broadcast_applications SET status = 'approved', reviewed_by = $2, reviewed_at = now(), driver_id = $3, categories = $4, salt = NULL, pin_hash = NULL, reject_reason = NULL WHERE id = $1", [a.id, who.username, did, cats]);
     return { id: a.id, status: 'approved', driverId: did };
   });
+  void applicationSms('app_approved', res.id);
+  return res;
 }
 async function rejectApplication(id, b, who) {
   if (!UUID.test(id)) throw new HttpError(404, 'not_found');
@@ -924,6 +1446,7 @@ async function rejectApplication(id, b, who) {
     const known = (await pool.query('SELECT 1 FROM broadcast_applications WHERE id = $1', [id.toLowerCase()])).rowCount;
     throw new HttpError(known ? 409 : 404, known ? 'already_decided' : 'not_found');
   }
+  void applicationSms('app_rejected', id.toLowerCase());
   return { id, status: 'rejected' };
 }
 
@@ -935,6 +1458,7 @@ async function patchDriver(id, b, who) {
   if ('ph' in b) want.ph = phone(b.ph);
   if ('pin' in b) Object.assign(want, await pinFields(newPin(b.pin)));
   if ('active' in b) { if (typeof b.active !== 'boolean') bad('active'); want.active = b.active; }
+  if ('reason' in b) want.reason = typeof b.reason === 'string' ? (b.reason.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) || null) : null;
   const wantCats = Array.isArray(b.categories) ? b.categories : null;
   try {
     return await tx(async c => {
@@ -942,10 +1466,11 @@ async function patchDriver(id, b, who) {
       if (!d || (who && who.stationId && d.station_id !== who.stationId)) throw new HttpError(404, 'not_found');
       const logout = 'pinHash' in want || (want.active === false && d.active);
       const { rows } = await c.query(
-        `UPDATE drivers SET nm = $2, ph = $3, salt = $4, pin_hash = $5, active = $6, token_version = token_version + $7, station_id = $8, updated_at = now()
+        `UPDATE drivers SET nm = $2, ph = $3, salt = $4, pin_hash = $5, active = $6, token_version = token_version + $7, station_id = $8, inactive_reason = $9, updated_at = now()
          WHERE id = $1 RETURNING *`,
         [id, want.nm ?? d.nm, want.ph ?? d.ph, want.salt ?? d.salt, want.pinHash ?? d.pin_hash, want.active ?? d.active, logout ? 1 : 0,
-         'station' in want ? want.station : d.station_id]);
+         'station' in want ? want.station : d.station_id,
+         want.active === true ? null : want.active === false ? (want.reason ?? null) : ('reason' in want && !d.active ? want.reason : d.inactive_reason)]);
       if ('pinHash' in want || want.active === true) { // admin reset = unlock the login limiter for this phone
         for (const k of hits.keys()) if (k === 'dlogin-ph:' + d.ph || k.startsWith('dlogin-pair:' + d.ph + '|')) hits.delete(k);
       }
@@ -983,6 +1508,7 @@ async function addCompletionProof(d, id, req, url) {
 }
 
 async function addBroadcastReply(d, id, req, url) {
+  if (teamSubState(d).blocked) throw new HttpError(402, 'subscription_required');
   const available = url.searchParams.get('available');
   if (!['0', '1'].includes(available)) bad('available');
   const note = String(url.searchParams.get('note') || '').trim().slice(0, 300) || null;
@@ -1011,6 +1537,7 @@ async function driverPatchRequest(d, id, b) {
   let st, eta, reason, cash = false;
   if (b.action !== undefined && !claim && !accept && !refuse && !withdraw) bad('action');   // never ignore an action silently
   if (refuse) reason = str(b.reason, 3, 200, 'reason');
+  if (claim && teamSubState(d).blocked) throw new HttpError(402, 'subscription_required');
   if (!claim && !accept && !refuse && !withdraw) {
     if ('status' in b) st = oneOf(b.status, ['enroute', 'arrived', 'done', 'cancelled'], 'status');
     if (st === 'cancelled') reason = str(b.reason, 3, 200, 'reason');   // the intervenant must say why
@@ -1309,7 +1836,28 @@ async function stats(S) {
         (SELECT count(*)::int FROM payment_proofs pp WHERE pp.status = 'new') AS proofs`, [S || null])
   ]);
   const ex = extra.rows[0];
+  let bc = null;
+  if (!S) {
+    const b = await pool.query(`SELECT
+        (SELECT count(*)::int FROM drivers WHERE is_broadcast) AS members,
+        (SELECT count(*)::int FROM drivers WHERE is_broadcast AND active AND (NOT team_sub_required OR team_sub_until > now())) AS ok,
+        (SELECT count(*)::int FROM drivers WHERE is_broadcast AND team_sub_required AND team_sub_until IS NULL) AS awaiting,
+        (SELECT count(*)::int FROM drivers WHERE is_broadcast AND team_sub_required AND team_sub_until <= now()) AS expired,
+        (SELECT count(*)::int FROM drivers WHERE is_broadcast AND NOT active) AS disabled,
+        (SELECT count(*)::int FROM broadcast_applications WHERE status = 'pending') AS apps,
+        (SELECT count(*)::int FROM team_subscriptions WHERE status = 'pending') AS subs,
+        (SELECT coalesce(sum(amount), 0)::int FROM team_subscriptions WHERE status = 'active') AS paid,
+        (SELECT count(*)::int FROM requests WHERE broadcast_category_id IS NOT NULL AND broadcast_at >= ${TODAY_SQL(1)}) AS today,
+        (SELECT count(*)::int FROM broadcast_replies WHERE updated_at >= ${TODAY_SQL(1)}) AS repliesToday,
+        (SELECT count(*)::int FROM broadcast_replies WHERE updated_at >= ${TODAY_SQL(1)} AND available) AS yesToday`, [APP_TZ]);
+    const cats = await pool.query(`SELECT bc.nm AS k, count(*)::int AS n FROM driver_categories dc JOIN drivers d ON d.id = dc.driver_id AND d.is_broadcast JOIN broadcast_categories bc ON bc.id = dc.category_id GROUP BY bc.nm ORDER BY 2 DESC LIMIT 8`);
+    const top = await pool.query(`SELECT d.nm, count(*) FILTER (WHERE r.available)::int AS yes, count(*)::int AS replies FROM broadcast_replies r JOIN drivers d ON d.id = r.driver_id WHERE r.updated_at >= now() - interval '30 days' GROUP BY d.nm ORDER BY 2 DESC, 3 DESC LIMIT 5`);
+    const x = b.rows[0];
+    bc = { members: x.members, active: x.ok, awaitingPayment: x.awaiting, expired: x.expired, disabled: x.disabled, pendingApplications: x.apps, pendingSubscriptions: x.subs, subscriptionsPaid: x.paid,
+      broadcastsToday: x.today, repliesToday: x.repliesToday, availableToday: x.yesToday, byCategory: cats.rows.map(r => ({ nm: r.k, n: r.n })), topResponders: top.rows.map(r => ({ nm: r.nm, yes: r.yes, replies: r.replies })) };
+  }
   return {
+    broadcast: bc,
     daily: daily.rows.map(x => ({ day: x.day, n: x.n, money: x.money })),
     extra: { rating: ex.rating, rated: ex.rated, drivers: ex.drivers, stations: ex.stations, proofs: S ? null : ex.proofs, fbMax: FB_MAX },
     requests: { total: tot.rows[0].total, today: tot.rows[0].today, byStatus: kv(byStatus.rows), byFault: kv(byFault.rows), bySubscriberType: kv(byType.rows) },
@@ -1642,23 +2190,19 @@ async function api(req, res, url) {
       return res.end();
     }
   }
-  if (m === 'POST' && p === '/api/driver/login') {
-    const b = await readBody(req);
-    const ph = String(b.ph || '').replace(/\s+/g, ' ').trim().slice(0, 40);
-    const pin = typeof b.pin === 'string' || typeof b.pin === 'number' ? String(b.pin) : '';
-    // Three counters, failures only: per IP, per phone+IP (stops one attacker), per phone per day (stops many IPs).
-    // A stranger can no longer lock a driver out from one IP; an admin PIN reset clears the counters.
-    const kIp = 'dlogin-ip:' + ip, kPair = 'dlogin-pair:' + ph + '|' + ip, kPh = 'dlogin-ph:' + ph;
-    if (blocked(kIp, 20) || blocked(kPair, 5) || blocked(kPh, 50)) throw new HttpError(429, 'too_many');
-    const d = (await pool.query('SELECT * FROM drivers WHERE ph = $1', [ph])).rows[0];
-    const ok = await checkPin(d, pin);
-    if (!ok || !d.active) { count(kIp, 900000); count(kPair, 900000); count(kPh, DAY_MS); throw new HttpError(401, 'bad_login'); }
-    hits.delete(kPair);
-    return send(res, 200, { token: driverToken(d), driver: pubDriver(d) });
-  }
+  if (m === 'POST' && p === '/api/driver/login') return send(res, 200, await driverLogin(await readBody(req), ip));
+  if (m === 'POST' && (p === '/api/entry' || p === '/api/driver/entry')) return send(res, 200, await entryLogin(await readBody(req), ip));      // one login for members and applicants
   if (p.startsWith('/api/driver/')) {
     const d = await authDriver(req);
+    req._actor = { type: d.is_broadcast ? 'broadcast' : 'intervenant', id: d.id, name: d.nm };
     if (m === 'POST' && (g = p.match(/^\/api\/driver\/requests\/([A-Za-z0-9_-]{10,40})\/completion-proof$/))) return send(res, 201, await addCompletionProof(d, g[1], req, url));
+    if (m === 'POST' && p === '/api/driver/subscription/proof') return send(res, 201, await addTeamSubProof(d, req, ip));
+    if (p === '/api/driver/subscription') {
+      if (m === 'GET') return send(res, 200, await driverSubscription(d));
+      if (m === 'POST') return send(res, 201, await driverSubscribe(d, await readBody(req)));
+      if (m === 'DELETE') return send(res, 200, await driverSubCancel(d));
+      throw new HttpError(405, 'method');
+    }
     if (m === 'GET' && p === '/api/driver/requests') {
       const { rows } = await pool.query(
         `SELECT ${REQ_COLS}, (SELECT o.status FROM request_offers o WHERE o.request_id = r.id AND o.driver_id = $1) AS my_offer ${REQ_FROM}
@@ -1669,6 +2213,8 @@ async function api(req, res, url) {
                 AND EXISTS (SELECT 1 FROM driver_categories dc WHERE dc.driver_id = $1 AND dc.category_id = r.broadcast_category_id))
          ORDER BY r.seq DESC`, [d.id, OPEN, APP_TZ, d.station_id || null, !!d.is_broadcast]);
       const st = d.station_id ? (await pool.query('SELECT nm, place FROM stations WHERE id = $1', [d.station_id])).rows[0] : null;
+      const sub = teamSubState(d);        // a member whose subscription ran out keeps his own missions but no longer sees the pool
+      sub.pending = sub.required && !!(await pool.query("SELECT 1 FROM team_subscriptions WHERE driver_id = $1 AND status = 'pending'", [d.id])).rowCount;
       const categories = d.is_broadcast ? (await pool.query(`SELECT bc.nm, bc.kind FROM driver_categories dc JOIN broadcast_categories bc ON bc.id = dc.category_id WHERE dc.driver_id = $1 ORDER BY bc.ord, bc.nm`, [d.id])).rows : [];
       const mineReplies = new Map((await pool.query('SELECT request_id, available, note, photo IS NOT NULL AS has_photo, updated_at FROM broadcast_replies WHERE driver_id = $1', [d.id])).rows.map(x => [x.request_id, x]));
       // his record: every proposal is an initiative (refused ones too); only a withdrawn proposal does not count
@@ -1676,8 +2222,8 @@ async function api(req, res, url) {
           (count(*) FILTER (WHERE status = 'refused'))::int AS refused,
           (SELECT count(*)::int FROM requests q WHERE q.driver_id = $1 AND q.status = 'done') AS done
         FROM request_offers WHERE driver_id = $1`, [d.id])).rows[0];
-      return send(res, 200, { driver: { ...pubDriver(d), isBroadcast: !!d.is_broadcast, categories: categories.map(x => x.nm), serviceOnly: categories.length > 0 && categories.every(x => x.kind === 'service'), station: st || null }, stats: rec,
-        requests: rows.map(row => {
+      return send(res, 200, { driver: { ...pubDriver(d), isBroadcast: !!d.is_broadcast, sub, categories: categories.map(x => x.nm), serviceOnly: categories.length > 0 && categories.every(x => x.kind === 'service'), station: st || null }, stats: rec,
+        requests: (sub.payOnly ? [] : sub.blocked ? rows.filter(x => x.driver_id === d.id) : rows).map(row => {
           const r = reqObj(row);
           if (!(d.is_broadcast && r.broadcastService && r.driverId !== d.id)) return { ...driverView(r, r.driverId === d.id), offer: row.my_offer || null };
           const x = mineReplies.get(r.id);   // a service only needs the vehicle and the question: no customer position
@@ -1692,6 +2238,7 @@ async function api(req, res, url) {
   if (m === 'POST' && p === '/api/admin/login') return send(res, 200, await adminLogin(await readBody(req), ip));
   if (p.startsWith('/api/admin/')) {
     const who = await authAdmin(req);
+    if (who) req._actor = { type: 'admin', id: who.id || 'root', name: who.nm || who.username };
     if (!who) { if (count('adminfail:' + ip, 600000) > 20) throw new HttpError(429, 'too_many'); throw new HttpError(401, 'unauthorized'); }
     if (m === 'GET' && p === '/api/admin/me') return send(res, 200, meOf(who));
     const S = who.stationId || null;
@@ -1803,6 +2350,7 @@ async function api(req, res, url) {
     if (p === '/api/admin/broadcast-applications' || p.startsWith('/api/admin/broadcast-applications/')) {   // join requests: general administrators only
       globalOnly(who);
       if (m === 'GET' && p === '/api/admin/broadcast-applications') return send(res, 200, await listApplications(url.searchParams));
+      if (m === 'GET' && (g = p.match(/^\/api\/admin\/broadcast-applications\/([0-9a-fA-F-]{36})\/sms-text$/))) return send(res, 200, await applicationSmsText(g[1]));
       if (m === 'GET' && (g = p.match(/^\/api\/admin\/broadcast-applications\/([0-9a-fA-F-]{36})\/documents\/([A-Za-z0-9_-]{10,40})$/))) {
         const f = (await pool.query('SELECT mime, data FROM broadcast_application_docs WHERE id = $2 AND application_id = $1', [g[1].toLowerCase(), g[2]])).rows[0];
         if (!f) throw new HttpError(404, 'not_found');
@@ -1825,13 +2373,16 @@ async function api(req, res, url) {
                 (SELECT count(*)::int FROM requests r WHERE r.driver_id = d.id AND r.status = 'done') AS done_jobs,
                 (SELECT count(*)::int FROM request_offers o WHERE o.driver_id = d.id AND o.status <> 'withdrawn') AS initiatives,
                 (SELECT count(*)::int FROM request_offers o WHERE o.driver_id = d.id AND o.status = 'accepted') AS offers_accepted,
-                (SELECT count(*)::int FROM request_offers o WHERE o.driver_id = d.id AND o.status = 'refused') AS offers_refused
+                (SELECT count(*)::int FROM request_offers o WHERE o.driver_id = d.id AND o.status = 'refused') AS offers_refused,
+                (SELECT json_build_object('id', s.id, 'planNm', s.plan_nm, 'days', s.days, 'amount', s.amount, 'method', s.method, 'createdAt', s.created_at,
+                     'proofs', (SELECT COALESCE(json_agg(json_build_object('id', p.id, 'mime', p.mime, 'at', p.created_at) ORDER BY p.created_at), '[]'::json) FROM team_sub_proofs p WHERE p.sub_id = s.id))
+                   FROM team_subscriptions s WHERE s.driver_id = d.id AND s.status = 'pending') AS sub_pending
          FROM drivers d LEFT JOIN stations st ON st.id=d.station_id
          WHERE d.is_broadcast = true AND ($2::uuid IS NULL OR d.station_id = $2)
          ORDER BY d.created_at DESC`, [OPEN, S]);
       const { rows: dcRows } = await pool.query('SELECT dc.driver_id, dc.category_id FROM driver_categories dc');
       const catMap = {}; for (const dc of dcRows) (catMap[dc.driver_id] = catMap[dc.driver_id] || []).push(dc.category_id);
-      return send(res, 200, rows.map(d => ({ ...pubDriver(d), stationNm: d.station_nm || null, openJobs: d.open_jobs, doneJobs: d.done_jobs, initiatives: d.initiatives, offersAccepted: d.offers_accepted, offersRefused: d.offers_refused, categories: catMap[d.id] || [] })));
+      return send(res, 200, rows.map(d => ({ ...pubDriver(d), stationNm: d.station_nm || null, openJobs: d.open_jobs, doneJobs: d.done_jobs, initiatives: d.initiatives, offersAccepted: d.offers_accepted, offersRefused: d.offers_refused, categories: catMap[d.id] || [], sub: { ...teamSubState(d), pending: d.sub_pending || null } })));
     }
     if (m === 'POST' && p === '/api/admin/broadcast-drivers') return send(res, 201, await createBroadcastDriver(await readBody(req), who));
     if (m === 'PATCH' && (g = p.match(/^\/api\/admin\/broadcast-drivers\/([0-9a-fA-F-]{36})$/))) {
@@ -1847,6 +2398,7 @@ async function api(req, res, url) {
       const st = (await pool.query('SELECT nm FROM stations WHERE id=(SELECT station_id FROM drivers WHERE id=$1)', [id])).rows[0];
       return send(res, 200, { ...result, stationNm: st ? st.nm : null });
     }
+    if (m === 'POST' && (g = p.match(/^\/api\/admin\/broadcast-drivers\/([0-9a-fA-F-]{36})\/subscription$/))) return send(res, 200, await setDriverSubscription(g[1].toLowerCase(), await readBody(req), who, S));
     if (m === 'DELETE' && (g = p.match(/^\/api\/admin\/broadcast-drivers\/([0-9a-fA-F-]{36})$/))) {
       const id = g[1].toLowerCase();
       const existing = (await pool.query('SELECT station_id FROM drivers WHERE id=$1 AND is_broadcast=true', [id])).rows[0];
@@ -1907,6 +2459,39 @@ async function api(req, res, url) {
       }
       throw new HttpError(405, 'method');
     }
+    if (p === '/api/admin/app-config') {      // payment account, online card payment, intervenant application on/off
+      globalOnly(who);
+      if (m === 'GET') return send(res, 200, await getAppCfg());
+      if (m === 'PUT') return send(res, 200, await saveAppCfg(await readBody(req)));
+      throw new HttpError(405, 'method');
+    }
+    if (p === '/api/admin/sms') {
+      if (m === 'GET') return send(res, 200, await getSmsAdmin());
+      if (m === 'PUT') { globalOnly(who); return send(res, 200, await saveSmsAdmin(await readBody(req))); }
+      throw new HttpError(405, 'method');
+    }
+    if (p === '/api/admin/sms/gateway') {
+      if (m === 'PUT') { globalOnly(who); return send(res, 200, await saveSmsGateway(await readBody(req))); }
+      throw new HttpError(405, 'method');
+    }
+    if (m === 'POST' && p === '/api/admin/sms/test') { globalOnly(who); return send(res, 200, await smsTest(await readBody(req), ip)); }
+    if (p === '/api/admin/service-area') {
+      if (m === 'GET') return send(res, 200, await getServiceArea());
+      if (m === 'PUT') { globalOnly(who); return send(res, 200, await saveServiceArea(await readBody(req))); }
+      throw new HttpError(405, 'method');
+    }
+    if (p === '/api/admin/team-plans') {
+      if (m === 'GET') return send(res, 200, await getTeamPlans());
+      if (m === 'PUT') { globalOnly(who); return send(res, 200, await saveTeamPlans(await readBody(req))); }
+      throw new HttpError(405, 'method');
+    }
+    if (m === 'GET' && (g = p.match(/^\/api\/admin\/team-sub-proofs\/([A-Za-z0-9_-]{16,40})$/))) {
+      const f = await teamSubProofFile(g[1], S);
+      res.writeHead(200, { 'Content-Type': f.mime, 'Content-Length': f.size, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+        'Content-Disposition': `inline; filename="preuve-abonnement-${f.id}.${{ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' }[f.mime]}"` });
+      return res.end(f.data);
+    }
+    if (m === 'PATCH' && (g = p.match(/^\/api\/admin\/team-subscriptions\/([0-9a-fA-F-]{36})$/))) return send(res, 200, await decideTeamSub(g[1], await readBody(req), who, S));
     if (m === 'GET' && p === '/api/admin/pricing') {
       const { rows } = await pool.query('SELECT id, vt, subscriber, days, amount FROM pricing ORDER BY vt, subscriber DESC, days');
       return send(res, 200, rows);
@@ -2001,6 +2586,13 @@ async function api(req, res, url) {
       if (!rowCount) throw new HttpError(404, 'not_found');
       return send(res, 200, { ok: true });
     }
+    if (m === 'GET' && p === '/api/admin/journal') return send(res, 200, await journalList(Object.fromEntries(url.searchParams), false));
+    if (m === 'GET' && p === '/api/admin/journal/export/csv') {
+      const { rows } = await journalList(Object.fromEntries(url.searchParams), true);
+      const esc = x => { x = x == null ? '' : String(x); return /[",;\n\r]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
+      const csv = '\ufeffDate;Acteur;Type;Action;Cible;Résultat;IP;Détail\r\n' + rows.map(r => [new Date(r.at).toLocaleString('fr-FR', { timeZone: APP_TZ }), r.actor_name, r.actor_type, r.action, r.target, r.status, r.ip, r.detail ? JSON.stringify(r.detail) : ''].map(esc).join(';')).join('\r\n');
+      res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="journal.csv"', 'Cache-Control': 'no-store' }); return res.end(csv);
+    }
     if (m === 'GET' && p === '/api/admin/stats') return send(res, 200, await stats(S));
     if (m === 'GET' && p === '/api/admin/export/requests.csv') {
       const { rows } = await pool.query(`SELECT ${REQ_COLS} ${REQ_FROM} WHERE ($1::uuid IS NULL OR r.station_id = $1) ORDER BY r.seq`, [S]);
@@ -2041,6 +2633,7 @@ const DB_DOWN = /^(ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|57P0[1-3]|08...)$
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
+    if (url.pathname.startsWith('/api/') && req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') res.on('finish', () => { auditWrite(req, res, url).catch(e => console.error('[scrv] journal:', e.message)); });
     if (url.pathname.startsWith('/api/')) await api(req, res, url); else serveStatic(req, res, url);
   } catch (e) {
     if (res.headersSent) return res.destroy();
@@ -2052,6 +2645,8 @@ const server = http.createServer(async (req, res) => {
 
 async function main() {
   await migrate();
+  await reloadSms().catch(e => console.error('[scrv] sms gateway settings:', e.message));
+  await reloadAppCfg().catch(e => console.error('[scrv] company settings:', e.message));
   try { await pool.query('SELECT now() AT TIME ZONE $1', [APP_TZ]); }
   catch (e) { throw new Error('APP_TZ is not a valid time zone: ' + APP_TZ); }
   if (!SESSION_SECRET) {

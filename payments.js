@@ -20,7 +20,7 @@
                               the amount is always checked, URL parameters are never trusted. */
 const crypto = require('crypto');
 
-const NAME = (process.env.PAY_PROVIDER || 'none').trim().toLowerCase();
+let E = process.env;     // settings: process.env, or process.env overlaid with what the administrator saved in the panel
 const TIMEOUT = 20000;
 
 class PayError extends Error {}
@@ -48,8 +48,8 @@ const testProvider = {
 
 /* ---------- SATIM (BPC gateway used by CIB / Edahabia) ---------- */
 function satimProvider() {
-  const base = (process.env.SATIM_API_URL || 'https://test2.satim.dz/payment/rest').replace(/\/+$/, '');
-  const user = process.env.SATIM_USERNAME, pass = process.env.SATIM_PASSWORD, terminal = process.env.SATIM_TERMINAL_ID;
+  const base = (E.SATIM_API_URL || 'https://test2.satim.dz/payment/rest').replace(/\/+$/, '');
+  const user = E.SATIM_USERNAME, pass = E.SATIM_PASSWORD, terminal = E.SATIM_TERMINAL_ID;
   if (!user || !pass || !terminal) throw new Error('PAY_PROVIDER=satim needs SATIM_USERNAME, SATIM_PASSWORD and SATIM_TERMINAL_ID');
   const call = (op, params) => getJson(`${base}/${op}?${new URLSearchParams({ userName: user, password: pass, ...params })}`);
   return {
@@ -85,10 +85,10 @@ function satimProvider() {
 
 /* ---------- Chargily Pay V2 ---------- */
 function chargilyProvider() {
-  const key = process.env.CHARGILY_SECRET_KEY;
+  const key = E.CHARGILY_SECRET_KEY;
   if (!key) throw new Error('PAY_PROVIDER=chargily needs CHARGILY_SECRET_KEY');
-  const live = (process.env.CHARGILY_MODE || (key.startsWith('live_') ? 'live' : 'test')) === 'live';
-  const base = (process.env.CHARGILY_API_URL || (live ? 'https://pay.chargily.net/api/v2' : 'https://pay.chargily.net/test/api/v2')).replace(/\/+$/, '');
+  const live = (E.CHARGILY_MODE || (key.startsWith('live_') ? 'live' : 'test')) === 'live';
+  const base = (E.CHARGILY_API_URL || (live ? 'https://pay.chargily.net/api/v2' : 'https://pay.chargily.net/test/api/v2')).replace(/\/+$/, '');
   const headers = { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', Accept: 'application/json' };
   const map = s => (s === 'paid' ? 'paid' : s === 'failed' ? 'failed' : s === 'canceled' ? 'canceled' : 'pending');
   return {
@@ -123,7 +123,9 @@ function chargilyProvider() {
   };
 }
 
-function load() {
+function load(env) {
+  E = env || process.env;
+  const NAME = (E.PAY_PROVIDER || 'none').trim().toLowerCase();
   if (NAME === 'none' || NAME === '') return { name: 'none', online: false };
   if (NAME === 'test') return testProvider;
   if (NAME === 'satim') return satimProvider();

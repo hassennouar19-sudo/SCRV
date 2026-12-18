@@ -46,6 +46,10 @@ select.sta{max-width:190px}
 main{padding:16px 18px 40px;max-width:1560px;margin:0 auto}
 .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
 .inp{padding:8px 11px;border:1.5px solid var(--line);border-radius:9px;background:var(--card);min-width:220px}
+.jrbar{align-items:flex-end;gap:10px;flex-wrap:wrap}.jrbar label{display:flex;flex-direction:column;gap:3px}
+.jrT td{vertical-align:top}.jrT .mono{font-variant-numeric:tabular-nums;white-space:nowrap}
+.jrb{display:inline-block;padding:1px 9px;border-radius:10px;font-size:12px;font-weight:700;white-space:nowrap}.jrb.ok{background:rgba(47,158,107,.16);color:#2f9e6b}.jrb.err{background:rgba(229,83,61,.16);color:#e5533d}
+.jrd td{background:var(--bg);font-size:12.5px;line-height:1.6;overflow-wrap:anywhere}.jrd code{direction:ltr;unicode-bidi:plaintext}
 .chip{border:1.5px solid var(--line);background:var(--card);border-radius:20px;padding:4px 12px;cursor:pointer}
 .chip.on{border-color:var(--brand);background:var(--brand2);color:var(--brand);font-weight:600}
 .wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:12px}
@@ -225,6 +229,7 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"], .p
       <button class="tab" data-v="pri"><span data-t="Tarifs"></span></button>
       <button class="tab" data-v="fb"><span data-t="Avis"></span></button>
       <button class="tab hide" data-v="acc" id="accTab"><span data-t="Comptes"></span></button>
+      <button class="tab" data-v="jr"><span data-t="Journal"></span></button>
       <button class="tab co-tab" data-v="co"><span data-t="Company Info"></span></button>
       <button class="tab on" data-v="ov"><span data-t="Aperçu"></span></button>
     </div>
@@ -244,8 +249,6 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"], .p
         <select class="inp" id="rdate" style="max-width:170px;min-width:145px" aria-label="Filtrer par date"><option value="all" data-t="Toutes les dates">Toutes les dates</option><option value="today" data-t="Aujourd’hui">Aujourd’hui</option><option value="7" data-t="7 derniers jours">7 derniers jours</option><option value="15" data-t="15 derniers jours">15 derniers jours</option><option value="30" data-t="30 derniers jours">30 derniers jours</option><option value="365" data-t="Dernière année">Dernière année</option><option value="custom" data-t="Date précise">Date précise</option></select>
         <input class="inp" id="rdateCustom" type="date" aria-label="Date précise" style="max-width:155px;min-width:140px;display:none">
         <div id="rchips" style="display:flex;gap:6px;flex-wrap:wrap"></div>
-        <button class="btn sm" onclick="selTab('pri')" data-t="config" style="background:#1a5276;white-space:nowrap"></button>
-        <button class="btn sm" onclick="selTab('bcast')" data-t="Broadcast" style="background:#0e6655;white-space:nowrap"></button>
         <div class="bulk hide" id="rBulk"><b id="rBulkN"></b><button class="btn sm d" id="rDel"></button><button class="btn sm" id="rClr" data-t="Tout désélectionner"></button></div>
       </div>
       <div class="wrap"><table><thead><tr><th class="ck"><input type="checkbox" id="rAll" data-ta="Tout sélectionner"></th><th data-t="Réf."></th><th data-t="Heure"></th><th data-t="Panne"></th><th data-t="Client"></th><th data-t="Paiement"></th><th data-t="Statut"></th><th data-t="Intervenant"></th><th data-t="Broadcast"></th><th data-t="Station"></th><th data-t="ETA (min)"></th><th data-t="Position"></th><th></th></tr></thead><tbody id="rb"></tbody></table></div>
@@ -318,6 +321,97 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"], .p
     <section id="v-co" class="hide company-page">
       <div class="card company-card" style="margin-bottom:12px"><h2 data-t="Company Info"></h2><div class="sub" style="margin-bottom:14px" data-t="Affichées en tête et en bas du rapport PDF, et dans les conditions d’utilisation."></div><div class="frm" id="coFrm" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))"><label><span data-t="Activité (sous le nom, en français)"></span><input class="inp" name="tagline" maxlength="120"></label><label><span data-t="Raison sociale en arabe"></span><input class="inp" name="nameAr" maxlength="120" dir="rtl"></label><label><span data-t="Adresse"></span><input class="inp" name="address" maxlength="200"></label><label><span data-t="Téléphone"></span><input class="inp" name="phone" maxlength="60"></label><label><span data-t="E-mail"></span><input class="inp" name="email" maxlength="100"></label><label><span data-t="N° registre du commerce"></span><input class="inp" name="rc" maxlength="60"></label><label><span data-t="NIF (identification fiscale)"></span><input class="inp" name="nif" maxlength="60"></label></div><div style="margin-top:14px;text-align:end"><button class="btn p" type="button" id="coSave" data-t="Enregistrer les informations"></button></div></div>
       <div class="card company-card"><h2>Company logos</h2><div class="sub" style="margin-bottom:14px">Upload separate logos for the customer application, the driver application and the PDF intervention report. PNG, JPG or WebP; square or horizontal images work best. The customer logo and home picture also accept GIF (logo up to 1 MB, animated picture up to 3 MB).</div><div class="logo-upload-grid"><div class="logo-upload"><b>Customer home picture</b><img id="bannerLogoPreview" class="logo-preview" alt="Home picture preview (empty: original picture)"><input type="file" id="bannerLogoFile" accept="image/png,image/jpeg,image/webp,image/gif"><button class="btn p" type="button" data-logo-upload="banner">Upload home picture</button></div><div class="logo-upload"><b>Customer application logo</b><img id="customerLogoPreview" class="logo-preview" src="/logo.png" alt="Customer logo preview"><input type="file" id="customerLogoFile" accept="image/png,image/jpeg,image/webp,image/gif"><button class="btn p" type="button" data-logo-upload="customer">Upload customer logo</button></div><div class="logo-upload"><b>Driver application logo</b><img id="driverLogoPreview" class="logo-preview" src="/logo.png" alt="Driver logo preview"><input type="file" id="driverLogoFile" accept="image/png,image/jpeg,image/webp"><button class="btn p" type="button" data-logo-upload="driver">Upload driver logo</button></div><div class="logo-upload"><b>PDF report logo</b><img id="pdfLogoPreview" class="logo-preview" src="/logo.png" alt="PDF logo preview"><input type="file" id="pdfLogoFile" accept="image/png,image/jpeg,image/webp"><button class="btn p" type="button" data-logo-upload="pdf">Upload PDF logo</button></div></div></div>
+      <div class="card company-card" id="cfgBank"><h2 data-t="Compte de paiement (virement)"></h2><div class="sub" style="margin-bottom:14px" data-t="Affiché dans l’application client et dans l’application intervenant, avec un bouton « Copier ». Ces valeurs remplacent celles du fichier .env ; un champ vide revient au .env."></div>
+        <div class="frm" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+          <label><span data-t="Titulaire du compte"></span><input class="inp" id="cfHolder" maxlength="80" autocomplete="off"></label>
+          <label><span data-t="CCP (numéro et clé)"></span><input class="inp" id="cfCcp" maxlength="50" autocomplete="off"></label>
+          <label><span data-t="RIP (Baridi Mob / Dahabia, 20 chiffres)"></span><input class="inp" id="cfRip" maxlength="30" inputmode="numeric" autocomplete="off"></label>
+          <label><span data-t="RIB (CIB, 20 chiffres)"></span><input class="inp" id="cfRib" maxlength="30" inputmode="numeric" autocomplete="off"></label>
+        </div>
+        <div class="bar" style="margin:12px 0 0;justify-content:flex-end"><button class="btn p" id="cfBankSave" type="button" data-t="Enregistrer le compte"></button></div>
+      </div>
+      <div class="card company-card" id="cfgPay"><h2 data-t="Paiement en ligne par carte (Dahabia / CIB)"></h2><div class="sub" style="margin-bottom:10px" id="cfPayState"></div>
+        <div class="frm" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+          <label><span data-t="Mode de paiement en ligne"></span><select class="inp" id="cfProv"><option value="" data-t="Utiliser le réglage du serveur (fichier .env)"></option><option value="none" data-t="Aucun : virement et preuve de paiement"></option><option value="test" data-t="Test : fausse page de paiement, aucun argent réel"></option><option value="satim" data-t="SATIM (contrat avec votre banque)"></option><option value="chargily">Chargily Pay</option></select></label>
+        </div>
+        <div id="cfSat" style="display:none;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 14px;margin-top:10px">
+          <label><span data-t="Identifiant SATIM (userName)"></span><input class="inp" id="cfSatUser" autocomplete="off"></label>
+          <label><span data-t="Terminal SATIM (Merchant ID)"></span><input class="inp" id="cfSatTerm" autocomplete="off"></label>
+          <label><span data-t="Adresse de l’API SATIM (facultatif)"></span><input class="inp" id="cfSatUrl" placeholder="https://test2.satim.dz/payment/rest" autocomplete="off"></label>
+          <label><span data-t="Mot de passe SATIM"></span><input class="inp" id="cfSatPass" type="password" autocomplete="new-password"><span class="sub" id="cfSatPassNote"></span><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="cfSatClr"><span data-t="Effacer"></span></label></label>
+        </div>
+        <div id="cfCh" style="display:none;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 14px;margin-top:10px">
+          <label><span data-t="Clé secrète Chargily"></span><input class="inp" id="cfChKey" type="password" autocomplete="new-password"><span class="sub" id="cfChKeyNote"></span><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="cfChClr"><span data-t="Effacer"></span></label></label>
+          <label><span data-t="Mode Chargily"></span><select class="inp" id="cfChMode"><option value="" data-t="Automatique (selon la clé)"></option><option value="test">test</option><option value="live">live</option></select></label>
+          <label><span data-t="Adresse de l’API Chargily (facultatif)"></span><input class="inp" id="cfChUrl" autocomplete="off"></label>
+        </div>
+        <div class="bar" style="margin:12px 0 0;justify-content:flex-end"><button class="btn p" id="cfPaySave" type="button" data-t="Enregistrer le paiement en ligne"></button></div>
+      </div>
+      <div class="card company-card" id="cfgApp"><h2 data-t="Application intervenant"></h2>
+        <label style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" id="cfDrvOn"><span data-t="Application intervenant activée"></span></label>
+        <div class="sub" data-t="Les membres (intervenants, services et Broadcast) se connectent uniquement depuis la page Join (/join.html). Désactivée, plus personne ne peut ouvrir l’application intervenant ni recevoir de demande ; les demandes d’adhésion restent possibles."></div>
+        <div class="bar" style="margin:12px 0 0;justify-content:flex-end"><button class="btn p" id="cfDrvSave" type="button" data-t="Enregistrer l’application"></button></div>
+      </div>
+      <div class="card company-card" id="smsCard"><h2 data-t="Notifications SMS"></h2>
+        <div class="sub" style="margin-bottom:8px" data-t="Envoyez un SMS au demandeur dès que sa demande est acceptée ou refusée, et au membre quand son abonnement est validé. Le compte de la passerelle SMS, le numéro expéditeur et l’adresse du site se règlent ci-dessous (ou dans le fichier .env du serveur)."></div>
+        <div class="sub" id="smsState" style="margin-bottom:10px"></div>
+        <details id="smsGw" style="margin:0 0 14px;border:1px solid var(--line);border-radius:10px;padding:10px 12px"><summary style="cursor:pointer"><b data-t="Passerelle SMS : numéro expéditeur, adresse du site, compte"></b></summary>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 14px;margin-top:10px">
+            <label><span class="sub" data-t="Mode d’envoi"></span><select class="inp" id="gwProv"><option value="" data-t="Utiliser le réglage du serveur (fichier .env)"></option><option value="twilio">Twilio</option><option value="http" data-t="Autre passerelle SMS (adresse web / API)"></option><option value="none" data-t="Aucune passerelle (SMS à envoyer à la main avec ✉)"></option></select></label>
+            <label><span class="sub" data-t="Numéro ou nom d’expéditeur"></span><input class="inp" id="gwSender" dir="ltr" maxlength="20" placeholder="+12025550123 / SCRV"></label>
+            <label style="grid-column:1/-1"><span class="sub" data-t="Adresse du site écrite dans les SMS"></span><input class="inp" id="gwSite" dir="ltr" maxlength="120" placeholder="https://rafiki.mon-site.dz"></label>
+          </div>
+          <div class="sub" style="margin-top:4px" data-t="Exemple : +12025550123 ou SCRV (un nom de 11 caractères au plus, accepté selon le pays et l’opérateur). Pour une passerelle web, cette valeur remplace {from}. L’adresse du site remplace PUBLIC_URL pour les SMS."></div>
+          <div id="gwTw" style="display:none;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 14px;margin-top:10px">
+            <label><span class="sub" data-t="SID du compte Twilio"></span><input class="inp" id="gwSid" dir="ltr" maxlength="64" autocomplete="off"></label>
+            <label><span class="sub" data-t="Service de messagerie Twilio (facultatif)"></span><input class="inp" id="gwSvc" dir="ltr" maxlength="64" autocomplete="off"></label>
+            <label style="grid-column:1/-1"><span class="sub" data-t="Jeton Twilio (Auth token)"></span><span style="display:flex;gap:6px"><input class="inp" id="gwTok" type="password" dir="ltr" maxlength="200" autocomplete="new-password" style="flex:1"><button class="btn sm hide" type="button" id="gwTokClr" data-t="Effacer"></button></span></label>
+          </div>
+          <div id="gwHt" style="display:none;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 14px;margin-top:10px">
+            <label style="grid-column:1/-1"><span class="sub" data-t="Adresse de la passerelle"></span><span style="display:flex;gap:6px"><input class="inp" id="gwUrl" dir="ltr" maxlength="700" autocomplete="off" placeholder="https://passerelle.example/send?key=MA_CLE&to={to}&text={text}" style="flex:1"><button class="btn sm hide" type="button" id="gwUrlClr" data-t="Effacer"></button></span></label>
+            <div class="sub" style="grid-column:1/-1;margin-top:-4px" data-t="Écrivez l’adresse complète avec {to} (numéro) et {text} (message). Variables : {to} +213661234567, {digits} 213661234567, {local} 0661234567, {text}, {from}."></div>
+            <label><span class="sub" data-t="Méthode"></span><select class="inp" id="gwMeth"><option value="">GET</option><option value="POST">POST</option></select></label>
+            <label><span class="sub" data-t="Type du corps"></span><input class="inp" id="gwCt" dir="ltr" maxlength="80" placeholder="application/json"></label>
+            <label style="grid-column:1/-1"><span class="sub" data-t="Corps de la requête (méthode POST)"></span><textarea class="inp" id="gwBody" dir="ltr" rows="2" maxlength="600" placeholder='{"to":"{to}","message":"{text}"}'></textarea></label>
+            <label style="grid-column:1/-1"><span class="sub" data-t="En-têtes (JSON, facultatif)"></span><span style="display:flex;gap:6px"><input class="inp" id="gwHdr" dir="ltr" maxlength="1000" autocomplete="off" placeholder='{"Authorization":"Bearer MA_CLE"}' style="flex:1"><button class="btn sm hide" type="button" id="gwHdrClr" data-t="Effacer"></button></span></label>
+            <label style="grid-column:1/-1"><span class="sub" data-t="Réponse attendue (expression, facultatif)"></span><input class="inp" id="gwOk" dir="ltr" maxlength="200" placeholder="^OK"></label>
+          </div>
+          <div class="sub" id="gwNote" style="margin-top:8px"></div>
+          <div class="bar" style="margin:8px 0 0;gap:8px;justify-content:flex-end"><button class="btn p" id="gwSave" type="button" data-t="Enregistrer la passerelle"></button></div>
+        </details>
+        <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="smsOn"><b data-t="Envoyer les SMS automatiquement"></b></label>
+        <div class="wrap" id="smsEv"></div>
+        <div class="sub" style="margin-top:6px" data-t="Variables : {nm} nom, {url} adresse du site, {plan} plan, {until} date de fin, {reason} motif. Un texte vide revient au texte par défaut. Le PIN n’est jamais envoyé. Un SMS en arabe est limité à 70 caractères par message."></div>
+        <div class="bar" style="margin:10px 0 0;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input class="inp" id="smsTo" type="tel" dir="ltr" maxlength="20" data-tp="Numéro pour un SMS de test" style="width:210px"><button class="btn" id="smsTest" type="button" data-t="Envoyer un SMS de test"></button></div>
+          <div style="display:flex;gap:6px"><button class="btn" id="smsReload" type="button" data-t="Actualiser"></button><button class="btn p" id="smsSave" type="button" data-t="Enregistrer les SMS"></button></div>
+        </div>
+        <h3 style="margin:14px 0 6px;font-size:1em" data-t="Derniers SMS"></h3>
+        <div class="wrap" id="smsLog"></div>
+      </div>
+      <div class="card company-card" id="areaCard"><h2 data-t="Zone de service — autoroute Est-Ouest"></h2>
+        <div class="sub" style="margin-bottom:10px" data-t="Distance maximale entre la position du client et l’autoroute (la ligne qui relie vos stations). Au-delà, la demande est refusée avec un message poli. 0 = aucune limite."></div>
+        <div class="bar" style="margin:0;align-items:center"><label for="areaKm" data-t="Distance maximale (km)"></label>
+          <input class="inp" id="areaKm" type="number" min="0" max="1000" step="0.5" dir="ltr" style="width:130px"><button class="btn p" id="areaSave" type="button" data-t="Enregistrer"></button></div>
+        <div class="sub" id="areaNote" style="margin-top:8px"></div>
+      </div>
+    </section>
+
+    <section id="v-jr" class="hide">
+      <div class="card"><h2 data-t="Journal"></h2>
+        <div class="sub" style="margin-bottom:12px" data-t="Trace de chaque action : qui l’a faite, quand, depuis quelle adresse et avec quel résultat. Les lignes ne peuvent être ni modifiées ni supprimées. Les mots de passe, PIN et clés ne sont jamais enregistrés."></div>
+        <div class="bar jrbar">
+          <label><span class="sub" data-t="Du"></span><input class="inp" type="date" id="jrFrom" dir="ltr"></label>
+          <label><span class="sub" data-t="Au"></span><input class="inp" type="date" id="jrTo" dir="ltr"></label>
+          <label><span class="sub" data-t="Acteur"></span><select class="inp" id="jrType"><option value="" data-t="Tous"></option><option value="admin" data-t="Administrateur"></option><option value="intervenant" data-t="Intervenant"></option><option value="broadcast" data-t="Broadcast"></option><option value="client" data-t="Client"></option><option value="system" data-t="Système"></option></select></label>
+          <label><span class="sub" data-t="Résultat"></span><select class="inp" id="jrOk"><option value="" data-t="Tous"></option><option value="1" data-t="Réussies"></option><option value="0" data-t="Refusées ou en erreur"></option></select></label>
+          <label style="flex:1;min-width:180px"><span class="sub" data-t="Recherche"></span><input class="inp" id="jrQ" type="search" maxlength="80" placeholder="Nom, action, référence, adresse IP…" style="width:100%"></label>
+          <button class="btn" id="jrGo" type="button" data-t="Actualiser"></button>
+          <button class="btn p" id="jrCsv" type="button" data-t="Exporter en CSV"></button>
+        </div>
+        <div class="wrap"><table class="jrT" style="min-width:860px"><thead><tr><th data-t="Date et heure"></th><th data-t="Acteur"></th><th data-t="Action"></th><th data-t="Référence"></th><th data-t="Résultat"></th><th data-t="Adresse IP"></th><th></th></tr></thead><tbody id="jrRows"></tbody></table></div>
+        <div class="bar" style="justify-content:space-between;margin-top:10px"><button class="btn" id="jrPrev" type="button" data-t="Précédent"></button><span class="sub" id="jrInfo"></span><button class="btn" id="jrNext" type="button" data-t="Suivant"></button></div>
+      </div>
     </section>
     <section id="v-pri" class="hide">
 
@@ -325,6 +419,13 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"], .p
         <div class="sub" data-t="Les prix des non-abonnés et toutes les formules d’abonnement sont regroupés ici. Chaque véhicule possède ses propres tarifs." style="margin-bottom:12px">Les prix des non-abonnés et toutes les formules d’abonnement sont regroupés ici. Chaque véhicule possède ses propres tarifs.</div>
         <div style="border-bottom:1px solid var(--b2);padding-bottom:14px"><h3 data-t="Intervention — non-abonné (prix selon véhicule et panne)" style="margin:8px 0">Intervention — non-abonné (prix selon véhicule et panne)</h3><div class="sub" style="margin-bottom:8px" data-t="Configurez un prix distinct pour chaque type de panne et chaque véhicule. Le client voit le tarif après avoir choisi la panne et son véhicule.">Configurez un prix distinct pour chaque type de panne et chaque véhicule. Le client voit le tarif après avoir choisi la panne et son véhicule.</div><div id="priTbl"></div><div style="margin-top:10px;text-align:end"><button class="btn p" id="priSave">Enregistrer tous les tarifs non-abonnés</button></div></div>
         <div style="margin-top:16px"><h3 data-t="Formules d’abonnement par véhicule">Formules d’abonnement par véhicule</h3><div class="sub" style="margin-bottom:10px" data-t="Chaque formule possède ses propres prix journalier, hebdomadaire et mensuel pour chaque véhicule.">Chaque formule possède ses propres prix journalier, hebdomadaire et mensuel pour chaque véhicule.</div><div id="packPriTbl"></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"><input id="newFormulaName" maxlength="120" placeholder="Nom de la nouvelle formule" style="min-width:240px;padding:8px;border:1px solid var(--b2);border-radius:8px;background:var(--card);color:inherit"><button type="button" class="btn" id="addFormulaBtn">＋ Ajouter une formule</button><button class="btn p" id="packPriSave">Enregistrer tous les tarifs</button></div></div></div>
+
+      <div class="card" id="teamCard" style="margin-top:12px"><h2 data-t="Abonnement de l’équipe Broadcast"></h2>
+        <div class="sub" style="margin-bottom:10px" data-t="Tarifs payés par les intervenants et services qui rejoignent l’équipe depuis /join.html. Après validation de leur dossier, ils choisissent un plan à leur première connexion ; vous validez leur paiement dans l’onglet Broadcast, ou vous leur offrez un forfait gratuit. Un plan à 0 DA s’active sans paiement."></div>
+        <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="teamReq"><span data-t="Abonnement obligatoire pour les nouveaux membres"></span></label>
+        <div class="wrap" id="teamTbl"></div>
+        <div class="bar" style="margin:10px 0 0;justify-content:space-between"><button class="btn" id="teamAdd" type="button" data-t="＋ Ajouter un plan"></button><button class="btn p" id="teamSave" type="button" data-t="Enregistrer les plans"></button></div>
+      </div>
     </section>
     <section id="v-bcast" class="hide">
       <details class="card jcard" id="joinCard" style="margin-bottom:12px"><summary><span class="jt">🚩 <span data-t="Page Join — cartes Intervenant / Service"></span></span><span class="jh" data-t="Icône, nom et description de la première page"></span> <a href="/join.html" target="_blank" rel="noopener" onclick="event.stopPropagation()">/join.html</a></summary>
@@ -347,7 +448,7 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"], .p
           <div id="bSpecNew" style="display:flex;gap:8px;flex-wrap:wrap;max-width:430px"></div>
           <button class="btn p" id="bProfileAdd">＋ Créer le compte Broadcast</button>
         </div>
-        <div class="wrap" style="margin-top:12px"><table style="min-width:900px"><thead><tr><th>Nom</th><th>Téléphone</th><th>Station</th><th>Type</th><th>Spécialités</th><th>En cours</th><th>Terminées</th><th>Initiatives</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="bProfiles"></tbody></table></div>
+        <div class="wrap" style="margin-top:12px"><table style="min-width:900px"><thead><tr><th>Nom</th><th>Téléphone</th><th>Station</th><th>Type</th><th>Spécialités</th><th>En cours</th><th>Terminées</th><th>Initiatives</th><th>Abonnement</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="bProfiles"></tbody></table></div>
       </div>
       <div class="card"><h2 data-t="Gestion des catégories Broadcast"></h2>
         <div class="sub" style="margin-bottom:12px" data-t="Les catégories Broadcast permettent de regrouper les intervenants par spécialité. Lorsqu'une demande est diffusée dans une catégorie, tous les membres de cette catégorie reçoivent la notification."></div>
@@ -378,13 +479,13 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"], .p
   <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="edx" data-t="Annuler"></button><button class="btn p" id="eds" data-t="Enregistrer"></button></div></div></dialog>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="/admin-i18n.js?v=2.14.29"></script>
+<script src="/admin-i18n.js?v=2.14.37"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
 
 /* ---- language (fr / en / ar) and day / night ---- */
-const APP_V='2.14.29';         // must match APP_VERSION in server.js
+const APP_V='2.14.37';         // must match APP_VERSION in server.js
 const LANGS={fr:'Français',en:'English',ar:'العربية'},LOC={fr:'fr-DZ',en:'en-GB',ar:'ar-DZ'};
 let srvV=null;
 function outdatedShow(){const o=$('outdated'),bad=srvV&&srvV!==APP_V;o.classList.toggle('hide',!bad);
@@ -508,6 +609,7 @@ async function start(){
   $('login').classList.add('hide');$('app').classList.remove('hide');clearInterval(timer);await refresh();if(tab==='ov'&&hasPerm('ov','view'))await renderOv();timer=setInterval(()=>{if(!document.hidden)refresh()},5000)}
 
 /* ---- data ---- */
+let tsSeen=null;
 async function refresh(){
   if(busy)return;busy=true;
   const my=++refreshNo;                             // an older, slower refresh must not overwrite a newer one
@@ -517,7 +619,7 @@ async function refresh(){
     const [r,s,d,bd,st,bc,ap]=await Promise.all([pReq,hasPerm('sub')&&!isSt()?json('GET','/subscribers').catch(()=>[]):Promise.resolve([]),hasPerm('drv')?json('GET','/drivers').catch(()=>[]):Promise.resolve([]),hasPerm('bcast')?json('GET','/broadcast-drivers').catch(()=>[]):Promise.resolve([]),(hasPerm('sta')||me.master)?json('GET','/stations').catch(()=>[]):Promise.resolve([]),hasPerm('bcast')?json('GET','/broadcast-categories').catch(()=>[]):Promise.resolve([]),hasPerm('bcast')&&!isSt()?json('GET','/broadcast-applications').catch(()=>[]):Promise.resolve([])]);
     if(my!==refreshNo)return;
     reqs=r;subs=s;drvs=d;bdrvs=bd;stas=st;bcastCats=bc;bapps=ap;
-    {const pend=bapps.filter(x=>x.status==='pending');if(appSeen){const nw=pend.filter(x=>!appSeen.has(x.id));if(nw.length)toast(t('Nouvelle demande d’adhésion : {r}',{r:nw.map(x=>x.nm).join(', ')}))}appSeen=new Set(bapps.map(x=>x.id));$('bAppN').textContent=pend.length;$('bAppN').classList.toggle('hide',!pend.length)}
+    {const pend=bapps.filter(x=>x.status==='pending');if(appSeen){const nw=pend.filter(x=>!appSeen.has(x.id));if(nw.length)toast(t('Nouvelle demande d’adhésion : {r}',{r:nw.map(x=>x.nm).join(', ')}))}appSeen=new Set(bapps.map(x=>x.id));const ps=bdrvs.filter(x=>x.sub&&x.sub.pending);if(tsSeen){const nw=ps.filter(x=>!tsSeen.has(x.sub.pending.id));if(nw.length)toast(t('Abonnement à valider : {r}',{r:nw.map(x=>x.nm).join(', ')}))}tsSeen=new Set(ps.map(x=>x.sub.pending.id));const nb=pend.length+ps.length;$('bAppN').textContent=nb;$('bAppN').classList.toggle('hide',!nb)}
     const fresh=reqs.filter(x=>x.status==='new'&&!seen.has(x.id));
     if(!firstLoad&&fresh.length)toast(t('{n} nouvelle(s) demande(s)',{n:fresh.length}));
     const pr=[...reqs.map(x=>[x.proof,x.ref]),...subs.map(x=>[x.proof,x.code])].filter(([p])=>p&&p.status==='new');
@@ -549,7 +651,7 @@ function render(){
   if(subSeen){const fresh=pend.filter(x=>!subSeen.has(x.code));if(fresh.length)toast(t('{n} abonnement(s) à valider',{n:fresh.length}))}
   subSeen=new Set(subs.map(x=>x.code));
   document.title=(n?'('+n+') ':'')+t('S.C.R.V – Administration');
-  if(tab==='co'){renderCompany()}else if(tab==='pri'){renderPri();renderPackPri();}else ({req:renderReq,sub:renderSub,drv:renderDrv,sta:renderSta,fb:renderFb,pay:renderPay,acc:renderAcc,ov:renderOv,bcast:renderBcast}[tab]||renderReq)();
+  if(tab==='co'){renderCompany();renderCfg();renderSms();renderArea()}else if(tab==='pri'){renderPri();renderPackPri();renderTeamPri();}else ({jr:renderJr,req:renderReq,sub:renderSub,drv:renderDrv,sta:renderSta,fb:renderFb,pay:renderPay,acc:renderAcc,ov:renderOv,bcast:renderBcast}[tab]||renderReq)();
 }
 
 /* ---- requests ---- */
@@ -1049,7 +1151,7 @@ function renderDrv(){
    <td><span class="tag ${d.active?'':'g'}">${esc(t(d.active?'Actif':'Inactif'))}</span></td>
    <td><div class="acts"><button class="btn sm" data-a="pin" data-k="${esc(d.id)}">${esc(t('Nouveau PIN'))}</button><button class="btn sm" data-a="toggle" data-k="${esc(d.id)}">${esc(t(d.active?'Désactiver':'Réactiver'))}</button><button class="btn sm" data-a="edit" data-k="${esc(d.id)}">${esc(t('Modifier'))}</button><button class="btn sm d" data-a="del" data-k="${esc(d.id)}">${esc(t('Supprimer'))}</button></div></td></tr>`).join('');
 }
-const DERR={duplicate_phone:'Ce numéro est déjà utilisé par un autre intervenant.',validation:'Vérifiez le nom, le téléphone et le PIN (6 à 8 chiffres).',global_only:'Réservé aux administrateurs généraux.'};
+const DERR={subscription_required:'Ce membre n’a pas encore payé son abonnement : il ne peut pas recevoir de demande.',duplicate_phone:'Ce numéro est déjà utilisé par un autre intervenant.',validation:'Vérifiez le nom, le téléphone et le PIN (6 à 8 chiffres).',global_only:'Réservé aux administrateurs généraux.',proof_required:'La preuve de paiement manque : le membre doit d’abord la joindre.'};
 $('dadd').onclick=async()=>{
   try{await json('POST','/drivers',{nm:$('dn').value,ph:$('dp').value,pin:$('dk').value,...(isSt()?{}:{stationId:$('dst').value||null})});['dn','dp','dk'].forEach(i=>$(i).value='');toast(t('Intervenant ajouté'))}
   catch(e){toast(DERR[e.message]?t(DERR[e.message]):fail(e))}
@@ -1066,7 +1168,7 @@ $('db').addEventListener('click',async e=>{
     if(b.dataset.a==='pin'){const v=prompt(t('Nouveau PIN pour {nm} (6 à 8 chiffres)',{nm:d.nm}));if(v===null)return;await json('PATCH','/drivers/'+d.id,{pin:v.trim()});toast(t('PIN modifié'))}
     if(b.dataset.a==='edit')return editDrv(d);
     if(b.dataset.a==='del'){if(!confirm(t('Supprimer l’intervenant « {nm} » ? Ses missions en cours repasseront en « Nouvelle » ; ses interventions terminées resteront dans la liste sans son nom. Cette action est irréversible.',{nm:d.nm})))return;await json('DELETE','/drivers/'+d.id);toast(t('Intervenant supprimé'))}
-    if(b.dataset.a==='toggle'){if(d.active&&!confirm(t('Désactiver {nm} ? Il sera déconnecté.',{nm:d.nm})))return;await json('PATCH','/drivers/'+d.id,{active:!d.active});toast(t('Intervenant mis à jour'))}
+    if(b.dataset.a==='toggle'){let why;if(d.active){if(!confirm(t('Désactiver {nm} ? Il sera déconnecté.',{nm:d.nm})))return;why=prompt(t('Motif de la désactivation (facultatif, affiché à l’intervenant)'),'');if(why===null)return}await json('PATCH','/drivers/'+d.id,d.active?{active:false,reason:why||''}:{active:true});toast(t('Intervenant mis à jour'))}
   }catch(err){toast(DERR[err.message]?t(DERR[err.message]):fail(err))}
   busy=false;refresh();
 });
@@ -1086,6 +1188,14 @@ function editDrv(d){
 /* ---- join requests (Broadcast) ---- */
 const APPERR={duplicate_phone:'Ce numéro appartient déjà à un compte.',already_decided:'Cette demande a déjà été traitée.',no_documents:'Aucun document joint : on ne peut pas accepter sans vérification.',validation:'Valeur invalide.',global_only:'Réservé aux administrateurs généraux.',permission_denied:'Permission refusée.',not_found:'Demande introuvable.'};
 const DOCLBL={id:'Pièce d’identité',license:'Registre / agrément / permis',insurance:'Assurance',other:'Autre'};
+function smsTag(a){const x=a.sms;if(!x)return '';const m={sent:['','SMS envoyé'],failed:['b','SMS non envoyé'],skipped:['w','SMS non envoyé']}[x.status];return m?`<div><span class="tag ${m[0]}" title="${esc(x.error||'')}">✉ ${esc(t(m[1]))}</span></div>`:''}
+function smsBtn(a){return `<button class="btn sm" data-ap="sms" data-k="${esc(a.id)}" title="${esc(t('Envoyer le SMS depuis votre téléphone'))}">✉ ${esc(t('SMS'))}</button>`}
+async function manualSms(a){      // the same text, opened in the administrator's own SMS app: works without any gateway
+  try{const j=await json('GET','/broadcast-applications/'+a.id+'/sms-text');
+    try{await navigator.clipboard.writeText(j.body);toast(t('Texte copié — ouverture de votre application SMS'))}catch(e){toast(t('Ouverture de votre application SMS'))}
+    location.href='sms:'+j.to+'?body='+encodeURIComponent(j.body);
+  }catch(e){toast(fail(e))}
+}
 function renderApps(){
   const card=$('appCard');card.classList.toggle('hide',isSt());if(isSt())return;
   const cnt=k=>bapps.filter(x=>x.status===k).length;
@@ -1097,7 +1207,7 @@ function renderApps(){
     const docs=a.docs.length?a.docs.map(d=>`<button class="btn sm" data-ap="doc" data-k="${esc(a.id)}" data-d="${esc(d.id)}" title="${esc(Math.round(d.size/1024)+' Ko')}">📎 ${esc(t(DOCLBL[d.label]||'Autre'))}</button>`).join(' '):'<span class="tag b">'+esc(t('Aucun'))+'</span>';
     const st=tag[a.status],note=a.status==='rejected'&&a.rejectReason?`<div class="sub">${esc(a.rejectReason)}</div>`:a.reviewedBy?`<div class="sub">${esc(a.reviewedBy)} · ${esc(fmt(a.reviewedAt))}</div>`:'';
     const acts=a.status==='pending'?(canOk?`<button class="btn sm p" data-ap="ok" data-k="${esc(a.id)}">✓ ${esc(t('Accepter'))}</button><button class="btn sm d" data-ap="no" data-k="${esc(a.id)}">✖ ${esc(t('Refuser'))}</button>`:'—'):(canDel?`<button class="btn sm d" data-ap="del" data-k="${esc(a.id)}">${esc(t('Supprimer'))}</button>`:'—');
-    return `<tr><td>${esc(fmt(a.createdAt))}</td><td><b>${esc(a.nm)}</b>${a.company?`<div class="sub">${esc(a.company)}</div>`:''}${a.message?`<div class="sub clip" title="${esc(a.message)}">${esc(a.message)}</div>`:''}</td><td><a href="tel:${esc(a.ph)}">${esc(a.ph)}</a>${a.email?`<div class="sub">${esc(a.email)}</div>`:''}${a.address?`<div class="sub">${esc(a.address)}</div>`:''}</td><td><span class="tag ${a.kind==='service'?'w':'g'}">${esc(t(a.kind==='service'?'Service':'Intervention'))}</span></td><td>${esc(cats)}</td><td><div class="acts">${docs}</div></td><td><span class="tag ${st[0]}">${esc(t(st[1]))}</span>${note}</td><td><div class="acts">${acts}</div></td></tr>`}).join('')
+    return `<tr><td>${esc(fmt(a.createdAt))}</td><td><b>${esc(a.nm)}</b>${a.company?`<div class="sub">${esc(a.company)}</div>`:''}${a.message?`<div class="sub clip" title="${esc(a.message)}">${esc(a.message)}</div>`:''}</td><td><a href="tel:${esc(a.ph)}">${esc(a.ph)}</a>${a.email?`<div class="sub">${esc(a.email)}</div>`:''}${a.address?`<div class="sub">${esc(a.address)}</div>`:''}</td><td><span class="tag ${a.kind==='service'?'w':'g'}">${esc(t(a.kind==='service'?'Service':'Intervention'))}</span></td><td>${esc(cats)}</td><td><div class="acts">${docs}</div></td><td><span class="tag ${st[0]}">${esc(t(st[1]))}</span>${note}${smsTag(a)}</td><td><div class="acts">${a.status!=='pending'?smsBtn(a):''}${acts}</div></td></tr>`}).join('')
    :`<tr><td colspan="8" class="empty">${esc(t(appFilter==='pending'?'Aucune demande à traiter.':'Aucune demande dans cette liste.'))}</td></tr>`;
 }
 async function openAppDoc(id,doc){
@@ -1128,6 +1238,7 @@ $('appB').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-ap]');if(!b)return;
   const a=bapps.find(x=>x.id===b.dataset.k);if(!a)return;
   if(b.dataset.ap==='doc')return openAppDoc(a.id,b.dataset.d);
+  if(b.dataset.ap==='sms')return manualSms(a);
   if(b.dataset.ap==='ok')return approveDlg(a);
   if(b.dataset.ap==='no')return openEdit(t('Refuser la demande'),[{label:'Motif (facultatif, visible par le demandeur)',value:'',attrs:'maxlength="300"'}],
     async([reason])=>{await json('PATCH','/broadcast-applications/'+a.id+'/reject',{reason:reason.trim()||null});toast(t('Demande refusée'))},APPERR);
@@ -1266,7 +1377,7 @@ function renderBcast(){
   $('bProfileAdd').classList.toggle('hide',!hasPerm('bcast','create'));
   ['bn','bp','bk','bStationNew'].forEach(id=>$(id).disabled=!hasPerm('bcast','create') || (id==='bStationNew'&&isSt()));
   const stationCell=d=>isSt()?`<span>${esc(d.stationNm||me.station.nm||'—')}</span>`:`<select class="st" data-ba="station" data-k="${esc(d.id)}" aria-label="Station" ${hasPerm('bcast','edit')?'':'disabled'}><option value="">Toutes les stations / non affecté</option>${stas.map(s=>`<option value="${esc(s.id)}" ${d.stationId===s.id?'selected':''}>${esc(s.nm)}</option>`).join('')}</select>`;
-  bp.innerHTML=bdrvs.length?bdrvs.map(d=>{const actions=(hasPerm('bcast','edit')?`<button class="btn sm" data-ba="pin" data-k="${d.id}">Nouveau PIN</button><button class="btn sm" data-ba="toggle" data-k="${d.id}">${d.active?'Désactiver':'Réactiver'}</button><button class="btn sm" data-ba="edit" data-k="${d.id}">Modifier</button>`:'')+(hasPerm('bcast','delete')?`<button class="btn sm d" data-ba="del" data-k="${d.id}">Supprimer</button>`:'');return `<tr><td><b>${esc(d.nm)}</b></td><td><a href="tel:${esc(d.ph)}">${esc(d.ph)}</a></td><td>${stationCell(d)}</td><td>${bcKinds().filter(([k])=>(d.categories||[]).some(id=>bcastCats.some(c=>c.id===id&&(c.kind||'intervention')===k))).map(([k])=>`<span class="tag ${k==='service'?'w':''}">${esc(t(k==='service'?'Service':'Intervention'))}</span>`).join(' ')||'—'}</td><td>${(d.categories||[]).map(id=>esc((bcastCats.find(c=>c.id===id)||{}).nm||'')).filter(Boolean).join(', ')||'—'}</td><td>${d.openJobs}</td><td>${d.doneJobs}</td><td>${d.initiatives||0}</td><td><span class="tag ${d.active?'':'g'}">${d.active?'Actif':'Inactif'}</span></td><td><div class="acts">${actions||'—'}</div></td></tr>`}).join(''):'<tr><td colspan="10" class="empty">Aucun compte Broadcast. Créez le premier ci-dessus.</td></tr>';
+  bp.innerHTML=bdrvs.length?bdrvs.map(d=>{const actions=(hasPerm('bcast','edit')?`<button class="btn sm" data-ba="pin" data-k="${d.id}">Nouveau PIN</button><button class="btn sm" data-ba="toggle" data-k="${d.id}">${d.active?'Désactiver':'Réactiver'}</button><button class="btn sm" data-ba="edit" data-k="${d.id}">Modifier</button>`:'')+(hasPerm('bcast','delete')?`<button class="btn sm d" data-ba="del" data-k="${d.id}">Supprimer</button>`:'');return `<tr><td><b>${esc(d.nm)}</b></td><td><a href="tel:${esc(d.ph)}">${esc(d.ph)}</a></td><td>${stationCell(d)}</td><td>${bcKinds().filter(([k])=>(d.categories||[]).some(id=>bcastCats.some(c=>c.id===id&&(c.kind||'intervention')===k))).map(([k])=>`<span class="tag ${k==='service'?'w':''}">${esc(t(k==='service'?'Service':'Intervention'))}</span>`).join(' ')||'—'}</td><td>${(d.categories||[]).map(id=>esc((bcastCats.find(c=>c.id===id)||{}).nm||'')).filter(Boolean).join(', ')||'—'}</td><td>${d.openJobs}</td><td>${d.doneJobs}</td><td>${d.initiatives||0}</td><td>${subCell(d)}</td><td>${(()=>{const s=d.sub||{};return d.active&&s.required&&!s.active?`<span class="tag w">${esc(t(s.until?'Abonnement expiré':'En attente de paiement'))}</span>`:`<span class="tag ${d.active?'':'g'}">${d.active?'Actif':'Inactif'}</span>`})()}</td><td><div class="acts">${actions||'—'}</div></td></tr>`}).join(''):'<tr><td colspan="11" class="empty">Aucun compte Broadcast. Créez le premier ci-dessus.</td></tr>';
   if(!bcastCats.length){tb.innerHTML='<tr><td colspan="4" class="empty">'+esc(t('Aucune catégorie. Ajoutez la première ci-dessus.'))+'</td></tr>';return}
   const drvCount=c=>bdrvs.filter(d=>(d.categories||[]).includes(c.id)).length;
   tb.innerHTML=bcastCats.map(c=>'<tr><td><b>'+esc(c.nm)+'</b> <span class="tag '+(c.kind==='service'?'w':'g')+'">'+esc(t(c.kind==='service'?'Service':'Intervention'))+'</span></td><td>'+c.ord+'</td><td>'+drvCount(c)+'</td><td><div class="acts"><button class="btn sm" data-a="bcEdit" data-k="'+esc(c.id)+'">'+esc(t('Modifier'))+'</button><button class="btn sm d" data-a="bcDel" data-k="'+esc(c.id)+'">'+esc(t('Supprimer'))+'</button></div></td></tr>').join('');
@@ -1309,8 +1420,19 @@ $('bProfiles').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-ba]');if(!b)return;const d=bdrvs.find(x=>x.id===b.dataset.k);if(!d)return;
   try{
     if(b.dataset.ba==='pin'){const pin=prompt('Nouveau PIN (6 à 8 chiffres)');if(pin===null)return;await json('PATCH','/broadcast-drivers/'+d.id,{pin});toast('PIN modifié')}
-    if(b.dataset.ba==='toggle'){await json('PATCH','/broadcast-drivers/'+d.id,{active:!d.active});toast('Statut mis à jour')}
+    if(b.dataset.ba==='toggle'){let why;if(d.active){why=prompt(t('Motif de la désactivation (facultatif, affiché à l’intervenant)'),'');if(why===null)return}await json('PATCH','/broadcast-drivers/'+d.id,d.active?{active:false,reason:why||''}:{active:true});toast('Statut mis à jour')}
     if(b.dataset.ba==='edit'){const nm=prompt('Nom',d.nm);if(nm===null)return;const ph=prompt('Téléphone',d.ph);if(ph===null)return;const selectedNames=(d.categories||[]).map(id=>(bcastCats.find(c=>c.id===id)||{}).nm).filter(Boolean);const catsText=prompt('Spécialités (séparez les noms par des virgules) : '+bcastCats.map(c=>c.nm).join(', '),selectedNames.join(', '));if(catsText===null)return;const wanted=catsText.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);const cats=bcastCats.filter(c=>wanted.includes(c.nm.toLowerCase())).map(c=>c.id);await json('PATCH','/broadcast-drivers/'+d.id,{nm,ph,categories:cats});toast('Compte modifié')}
+    if(b.dataset.ba==='tsProof'){const r=await api('GET','/team-sub-proofs/'+encodeURIComponent(b.dataset.p));const u=URL.createObjectURL(await r.blob());if(!window.open(u,'_blank'))toast(t('Autorisez les fenêtres contextuelles pour voir la preuve'));setTimeout(()=>URL.revokeObjectURL(u),60000)}
+    if(b.dataset.ba==='tsOk'||b.dataset.ba==='tsNo'){const sp=d.sub&&d.sub.pending;if(!sp)return;const ok=b.dataset.ba==='tsOk';
+      if(ok&&sp.method==='baridi'&&!(sp.proofs||[]).length){toast(t('Le membre doit d’abord joindre la preuve de paiement.'));return}
+      if(ok&&!confirm(t('Valider le paiement de {a} DA ({p}) pour {nm} ?',{a:sp.amount,p:sp.planNm,nm:d.nm})))return;
+      const note=ok?null:prompt(t('Motif du refus (facultatif)'));if(!ok&&note===null)return;
+      await json('PATCH','/team-subscriptions/'+sp.id,{action:ok?'validate':'refuse',note:note||null});toast(t(ok?'Abonnement validé':'Abonnement refusé'))}
+    if(b.dataset.ba==='tsGift'){const n=prompt(t('Forfait offert à {nm} : combien de jours ? (1 à 3660)',{nm:d.nm}),'30');if(n===null)return;const days=Number(n);
+      if(!Number.isInteger(days)||days<1||days>3660){toast(t('Nombre de jours invalide'));return}
+      await json('POST','/broadcast-drivers/'+d.id+'/subscription',{grantDays:days});toast(t('Forfait offert enregistré'))}
+    if(b.dataset.ba==='tsReq'){await json('POST','/broadcast-drivers/'+d.id+'/subscription',{required:!(d.sub&&d.sub.required)});toast(t('Abonnement mis à jour'))}
+    if(b.dataset.ba==='tsEnd'){if(!confirm(t('Arrêter maintenant l’abonnement de {nm} ?',{nm:d.nm})))return;await json('POST','/broadcast-drivers/'+d.id+'/subscription',{endNow:true});toast(t('Abonnement arrêté'))}
     if(b.dataset.ba==='del'){if(!confirm('Supprimer ce compte Broadcast ?'))return;await json('DELETE','/broadcast-drivers/'+d.id);toast('Compte supprimé')}
   }catch(err){toast(DERR[err.message]?t(DERR[err.message]):fail(err))}busy=false;refresh();
 });
@@ -1361,6 +1483,18 @@ function areaSvg(days){
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" dir="ltr" role="img"><defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f8ef7" stop-opacity=".35"/><stop offset="1" stop-color="#4f8ef7" stop-opacity="0"/></linearGradient></defs>${grid}<path d="${area}" fill="url(#ag)"/><path d="${line}" fill="none" stroke="#4f8ef7" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>${dots}${lbl}<text x="${pl}" y="${pt-8}">${esc(money(max))}</text></svg>`;
 }
 const kpi=(ic,bg,k,v,x,al)=>`<div class="kpi s3${al?' al':''}"><div class="ic" style="background:${bg}">${ic}</div><div style="min-width:0"><div class="k">${esc(k)}</div><div class="v">${v}</div>${x?`<div class="x">${x}</div>`:''}</div></div>`;
+function bcHtml(b){
+  const st=[{l:t('Actifs'),v:b.active,c:'#2f9e6b'},{l:t('En attente de paiement'),v:b.awaitingPayment,c:'#e3a712'},{l:t('Abonnement expiré'),v:b.expired,c:'#8d93a0'},{l:t('Désactivés'),v:b.disabled,c:'#e5533d'}].filter(x=>x.v);
+  const cats=(b.byCategory||[]).map((x,i)=>({l:x.nm,v:x.n,c:PAL[i%PAL.length]})),top=b.topResponders||[];
+  return `<div class="s12" style="font-weight:800;font-size:15px;margin:8px 0 -4px">${esc(t('Équipe Broadcast'))}</div>
+   ${kpi('📡','rgba(79,142,247,.16)',t('Intervenants Broadcast'),b.members,esc(t('{n} actifs',{n:b.active})))}
+   ${kpi('⏳','rgba(227,167,18,.18)',t('À traiter'),b.pendingApplications+b.pendingSubscriptions,esc(t('{a} adhésion(s) · {b} abonnement(s)',{a:b.pendingApplications,b:b.pendingSubscriptions})),(b.pendingApplications+b.pendingSubscriptions)>0)}
+   ${kpi('📣','rgba(139,111,216,.16)',t('Diffusions aujourd’hui'),b.broadcastsToday,esc(t('{n} réponse(s) reçue(s)',{n:b.repliesToday}))+' · '+esc(t('{n} disponible(s)',{n:b.availableToday})))}
+   ${kpi('💳','rgba(47,158,107,.16)',t('Abonnements d’équipe encaissés'),esc(money(b.subscriptionsPaid)),esc(t('{n} en attente de paiement',{n:b.awaitingPayment})),b.awaitingPayment>0)}
+   <div class="panel s4"><h2>${esc(t('Intervenants Broadcast par état'))}</h2><div class="dn">${donutSvg(st,String(b.members),t('Total'))}${legendHtml(st)}</div></div>
+   <div class="panel s4"><h2>${esc(t('Intervenants par spécialité'))}</h2>${cats.length?hbars(cats):'<p class="sub">'+esc(t('Aucune donnée'))+'</p>'}</div>
+   <div class="panel s4"><h2>${esc(t('Réponses Broadcast — 30 jours'))}</h2>${top.length?top.map((d,i)=>`<div class="rkr"><span class="n">${i+1}</span><div class="m"><b>${esc(d.nm)}</b><span class="sub">${esc(t('{y} disponible(s) sur {n}',{y:d.yes,n:d.replies}))}</span></div></div>`).join(''):'<p class="sub">'+esc(t('Aucune réponse pour le moment'))+'</p>'}</div>`;
+}
 async function renderOv(){
   let s;try{s=await json('GET','/stats')}catch(e){return}
   const sub=s.subscribers,ex=s.extra||{},days=s.daily||[],by=s.requests.byStatus;
@@ -1373,7 +1507,7 @@ async function renderOv(){
   const typItems=[{l:t('Abonné'),v:typ.subscriber||0,c:'#3fae77'},{l:t('Invité'),v:typ.guest||0,c:'#4f8ef7'}];
   const subItems=sub?['active','pending','suspended','expired'].filter(k=>sub.byStatus[k]).map(k=>({l:tl(L.sst,k),v:sub.byStatus[k],c:{active:'#2f9e6b',pending:'#e3a712',suspended:'#e5533d',expired:'#8d93a0'}[k]})):[];
   const packItems=sub?Object.entries(sub.byPack).sort((a,b)=>b[1]-a[1]).map(([k,v],i)=>({l:tl(L.pack,k),v,c:PAL[i%PAL.length]})):[];
-  const nowTxt=new Date().toLocaleDateString(loc(),{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  const bc=s.broadcast,nowTxt=new Date().toLocaleDateString(loc(),{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   $('ovc').innerHTML=`
    <div class="dh"><div><h1>${esc(t('Tableau de bord'))}</h1><div class="sub">${isSt()?'🏁 '+esc(me.station.nm)+' · ':''}${esc(nowTxt)}</div></div></div>
    ${kpi('📥','rgba(79,142,247,.16)',t('Demandes aujourd’hui'),s.requests.today,esc(t('hier : {n}',{n:yest}))+' · '+esc(t('{n} au total',{n:s.requests.total})))}
@@ -1391,7 +1525,8 @@ async function renderOv(){
    <div class="panel s4"><h2>${esc(t('Meilleurs intervenants'))}</h2>${top.length?top.map((d,i)=>`<div class="rkr"><span class="n">${i+1}</span><div class="m"><b>${esc(d.nm)}</b><span class="sub">${esc(d.stationId?stName(d.stationId):'')}</span></div><span class="tag">${d.doneJobs} ✓</span>${d.openJobs?`<span class="tag w">${d.openJobs}</span>`:''}</div>`).join(''):`<div class="sub">${esc(t('Aucune intervention terminée.'))}</div>`}</div>
    <div class="panel s4"><h2>${esc(t('Charge des stations'))}</h2>${staTop.length?hbars(staTop.map(x=>({l:x.nm,v:x.open,c:x.open?'#ef7d22':'#3fae77'})),Math.max(1,...staTop.map(x=>x.open))).replace(/<b>(\d+)<\/b>/g,(m,n)=>`<b>${esc(t('{n} en cours',{n}))}</b>`):`<div class="sub">${esc(t('Aucune station'))}</div>`}</div>
    <div class="panel s4"><h2>${esc(sub?t('Abonnés par statut'):t('Demandes par client'))}</h2><div class="dn">${sub?donutSvg(subItems,String(sub.total),t('Abonnés')):donutSvg(typItems,String(typItems[0].v+typItems[1].v),t('Total'))}${legendHtml(sub?subItems:typItems)}</div></div>
-   ${sub?`<div class="panel s12"><h2>${esc(t('Abonnés par pack'))}</h2>${hbars(packItems)}</div>`:''}`;
+   ${sub?`<div class="panel s12"><h2>${esc(t('Abonnés par pack'))}</h2>${hbars(packItems)}</div>`:''}
+   ${bc?bcHtml(bc):''}`;
 }
 
 /* ---- history of one person (phone) or one car (plate) ---- */
@@ -1524,7 +1659,7 @@ function smsLink(s){
 
 /* ---- admin accounts (main account only), each with its station of attribution ---- */
 let accRows=[];
-const PERM_MODULES=[['ov','Overview'],['req','Requests'],['sub','Subscribers'],['drv','Intervenants'],['sta','Stations'],['fb','Feedback'],['pay','Payments'],['co','Company'],['pri','Pricing'],['bcast','Broadcast'],['acc','Accounts']];
+const PERM_MODULES=[['ov','Overview'],['req','Requests'],['sub','Subscribers'],['drv','Intervenants'],['sta','Stations'],['fb','Feedback'],['pay','Payments'],['jr','Journal'],['co','Company'],['pri','Pricing'],['bcast','Broadcast'],['acc','Accounts']];
 const PERM_ACTIONS=[['view','Voir'],['create','Créer'],['edit','Modifier'],['delete','Supprimer'],['approve','Valider'],['export','Exporter'],['manage','Administrer']];
 function permMarkup(id,perms={}){return PERM_MODULES.map(([m,label])=>{const groupId='perm-'+id+'-'+m;return '<div class="permrow" id="'+groupId+'"><b>'+label+'</b><div class="perm-group-actions"><button type="button" class="btn sm" data-perm-group="all" data-target="'+groupId+'">Tout</button><button type="button" class="btn sm" data-perm-group="none" data-target="'+groupId+'">Aucun</button></div>'+PERM_ACTIONS.map(([a,al])=>'<label><input type="checkbox" data-perm="'+m+'.'+a+'" '+((perms[m]&&perms[m][a]===false)?'':'checked')+'> '+al+'</label>').join('')+'</div>'}).join('')}
 function readPerm(root){const out={};root.querySelectorAll('[data-perm]').forEach(x=>{const [m,a]=x.dataset.perm.split('.');(out[m]||(out[m]={}))[a]=x.checked});return out}
@@ -1628,9 +1763,200 @@ async function renderPackPri(){
 }
 $('packPriSave').onclick=async()=>{const items=[...document.querySelectorAll('.pack-pri-inp')].map(i=>({formula:Number(i.dataset.formula),vt:i.dataset.vt,days:Number(i.dataset.days),amount:Number(i.value)}));if(!items.length){toast('Aucun tarif à enregistrer');return}try{packPriData=await json('PUT','/subscription-packs',items);delete $('packPriTbl').dataset.dirty;toast('Tous les tarifs enregistrés ✓');renderPackPri()}catch(e){toast('Erreur : '+t(e.message))}};
 $('addFormulaBtn').onclick=async()=>{const name=$('newFormulaName').value.trim();if(name.length<3){toast('Entrez un nom de formule (3 caractères minimum).');$('newFormulaName').focus();return}try{await json('POST','/subscription-formulas',{name});$('newFormulaName').value='';delete $('packPriTbl').dataset.dirty;toast('Nouvelle formule ajoutée ✓');renderPackPri()}catch(e){toast('Erreur : '+t(e.message))}};
+/* ---- service area (max. distance from the east-west motorway) ---- */
+async function renderArea(){
+  const card=$('areaCard');if(card.dataset.loaded)return;
+  try{const a=await json('GET','/service-area');card.dataset.loaded='1';$('areaKm').value=a.highwayMaxKm;$('areaNote').textContent=a.fromAdmin?'':t('Valeur par défaut du serveur ({k} km) : elle sera remplacée dès que vous enregistrez.',{k:a.defaultKm})}
+  catch(e){$('areaNote').textContent=fail(e)}
+}
+$('areaSave').onclick=async()=>{const v=$('areaKm').value.trim(),km=Number(v);
+  if(v===''||!Number.isFinite(km)||km<0||km>1000){toast(t('Distance invalide (0 à 1000 km)'));return}
+  try{const a=await json('PUT','/service-area',{highwayMaxKm:km});$('areaKm').value=a.highwayMaxKm;$('areaNote').textContent='';toast(t('Zone de service enregistrée ✓'))}catch(e){toast(fail(e))}};
+
+/* ---- team subscription plans (what intervenants / services who joined the team pay) ---- */
+let teamRows=[];
+const TEAM_KINDS=[['intervention','Intervenant'],['service','Service']];
+function teamDraw(){
+  if(!teamRows.length){$('teamTbl').innerHTML='<p class="sub">'+esc(t('Aucun plan. Ajoutez-en un ci-dessous.'))+'</p>';return}
+  let h='<table style="min-width:720px;border-collapse:collapse"><thead><tr><th>'+esc(t('Type'))+'</th><th>'+esc(t('Nom du plan'))+'</th><th>'+esc(t('Durée (jours)'))+'</th><th>'+esc(t('Prix (DA)'))+'</th><th>'+esc(t('Actif'))+'</th><th></th></tr></thead><tbody>';
+  teamRows.forEach((p,i)=>{h+=`<tr data-i="${i}"><td style="padding:5px"><select class="inp tp-kind">${TEAM_KINDS.map(([k,l])=>`<option value="${k}" ${p.kind===k?'selected':''}>${esc(t(l))}</option>`).join('')}</select></td>`
+    +`<td style="padding:5px"><input class="inp tp-nm" maxlength="60" value="${esc(p.nm)}" style="min-width:170px"></td>`
+    +`<td style="padding:5px"><input class="inp tp-days" type="number" min="1" max="3660" step="1" dir="ltr" value="${esc(p.days)}" style="width:100px;text-align:center"></td>`
+    +`<td style="padding:5px"><input class="inp tp-amt" type="number" min="0" step="50" dir="ltr" value="${esc(p.amount)}" style="width:120px;text-align:center"></td>`
+    +`<td style="padding:5px;text-align:center"><input type="checkbox" class="tp-act" ${p.active?'checked':''}></td>`
+    +`<td style="padding:5px"><button class="btn sm d tp-del" type="button" aria-label="${esc(t('Supprimer'))}">✕</button></td></tr>`});
+  $('teamTbl').innerHTML=h+'</tbody></table>';
+}
+function teamCollect(){    // what is typed on screen → teamRows (ids are kept so history and prices stay linked)
+  const old=teamRows;
+  teamRows=[...$('teamTbl').querySelectorAll('tbody tr')].map(tr=>({id:(old[Number(tr.dataset.i)]||{}).id||null,kind:tr.querySelector('.tp-kind').value,nm:tr.querySelector('.tp-nm').value.trim(),
+    days:Number(tr.querySelector('.tp-days').value),amount:Number(tr.querySelector('.tp-amt').value),active:tr.querySelector('.tp-act').checked}));
+}
+async function renderTeamPri(){
+  const card=$('teamCard');
+  if(card.dataset.loaded){if(card.dataset.lang!==lang){card.dataset.lang=lang;teamCollect();teamDraw()}return}       // already loaded: never overwrite what is being typed
+  try{const d=await json('GET','/team-plans');card.dataset.loaded='1';card.dataset.lang=lang;teamRows=d.plans;$('teamReq').checked=d.required;teamDraw()}
+  catch(e){$('teamTbl').innerHTML='<div class="err">'+esc(fail(e))+'</div>'}
+}
+$('teamTbl').addEventListener('click',e=>{const b=e.target.closest('.tp-del');if(!b)return;teamCollect();teamRows.splice(Number(b.closest('tr').dataset.i),1);teamDraw()});
+$('teamAdd').onclick=()=>{teamCollect();teamRows.push({id:null,kind:'intervention',nm:'',days:30,amount:0,active:true});teamDraw();const l=$('teamTbl').querySelectorAll('.tp-nm');if(l.length)l[l.length-1].focus()};
+$('teamSave').onclick=async()=>{teamCollect();
+  if(teamRows.some(p=>!p.nm||p.nm.length>60||!Number.isInteger(p.days)||p.days<1||p.days>3660||!Number.isInteger(p.amount)||p.amount<0)){toast(t('Plan invalide : nom, durée (1 à 3660 jours) et prix (entier ≥ 0) requis.'));return}
+  try{const d=await json('PUT','/team-plans',{required:$('teamReq').checked,plans:teamRows});teamRows=d.plans;$('teamReq').checked=d.required;teamDraw();toast(t('Plans enregistrés ✓'))}catch(e){toast(fail(e))}};
+
+/* ---- SMS notifications (Tarifs tab) ---- */
+const SMS_EV=[['app_approved','Demande acceptée'],['app_rejected','Demande refusée'],['sub_validated','Abonnement validé / forfait offert'],['sub_refused','Paiement d’abonnement refusé']];
+let smsData=null;
+function smsDraw(){
+  const d=smsData;if(!d)return;
+  let st;
+  if(d.provider==='none')st=`<span class="tag w">${esc(t('Aucune passerelle'))}</span> ${esc(t('Aucune passerelle SMS n’est configurée : remplissez « Passerelle SMS » ci-dessous. En attendant, utilisez le bouton ✉ SMS de l’onglet Broadcast : il ouvre le message dans votre propre téléphone.'))}`;
+  else if(!d.configured)st=`<span class="tag b">${esc(t('Passerelle incomplète'))}</span> ${esc(d.provider)} — ${esc(t('il manque :'))} ${esc(d.missing.join(', '))}`;
+  else st=`<span class="tag">${esc(t('Passerelle prête'))}</span> ${esc(d.provider)}`;
+  st+=`<div style="margin-top:4px">${esc(t('Adresse du site utilisée dans les SMS :'))} <b dir="ltr">${esc(d.publicUrl)}</b>${d.urlIsLocal?` <span class="tag b">${esc(t('Adresse locale : indiquez l’adresse du site dans « Passerelle SMS » ci-dessous, sinon les liens des SMS ne marcheront pas.'))}</span>`:''}</div>`;
+  $('smsState').innerHTML=st;$('smsOn').checked=d.enabled;gwDraw();
+  let h='<table style="min-width:860px;border-collapse:collapse"><thead><tr><th>'+esc(t('Événement'))+'</th><th>Français</th><th>English</th><th>العربية</th></tr></thead><tbody>';
+  for(const [e,lbl] of SMS_EV){
+    h+=`<tr data-e="${e}"><td style="padding:6px;vertical-align:top"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="sm-on" ${d.events[e]?'checked':''}><b>${esc(t(lbl))}</b></label></td>`
+      +['fr','en','ar'].map(l=>`<td style="padding:5px"><textarea class="inp sm-t" data-l="${l}" rows="4" maxlength="${d.maxLength}" ${l==='ar'?'dir="rtl"':''} style="width:100%;min-width:220px">${esc(d.templates[l][e])}</textarea></td>`).join('')+'</tr>';
+  }
+  $('smsEv').innerHTML=h+'</tbody></table>';
+  const L=d.log||[],stl={sent:['','Envoyé'],failed:['b','Échec'],skipped:['w','Non envoyé']};
+  $('smsLog').innerHTML=L.length?'<table style="min-width:720px"><thead><tr><th>'+esc(t('Date'))+'</th><th>'+esc(t('Événement'))+'</th><th>'+esc(t('Numéro'))+'</th><th>'+esc(t('Statut'))+'</th><th>'+esc(t('Texte'))+'</th></tr></thead><tbody>'
+    +L.map(x=>{const m=stl[x.status]||['g',x.status],ev=(SMS_EV.find(y=>y[0]===x.event)||[0,x.event==='test'?'SMS de test':x.event])[1];
+      return `<tr><td>${esc(fmt(x.at))}</td><td>${esc(t(ev))}</td><td dir="ltr">${esc(x.to||'')}</td><td><span class="tag ${m[0]}">${esc(t(m[1]))}</span>${x.error?`<div class="sub">${esc(x.error)}</div>`:''}</td><td class="sub" style="max-width:360px">${esc(x.body||'')}</td></tr>`}).join('')+'</tbody></table>'
+    :'<p class="sub">'+esc(t('Aucun SMS pour le moment.'))+'</p>';
+}
+function smsCollect(){
+  const events={},templates={fr:{},en:{},ar:{}};
+  $('smsEv').querySelectorAll('tbody tr').forEach(tr=>{const e=tr.dataset.e;events[e]=tr.querySelector('.sm-on').checked;
+    tr.querySelectorAll('.sm-t').forEach(x=>{const l=x.dataset.l,v=x.value.trim();templates[l][e]=(v===''||v===smsData.defaults[l][e])?'':v})});
+  return {enabled:$('smsOn').checked,events,templates};
+}
+async function renderSms(force){
+  const card=$('smsCard');if(card.dataset.loaded&&!force)return;
+  try{smsData=await json('GET','/sms');card.dataset.loaded='1';smsDraw()}
+  catch(e){$('smsState').textContent=fail(e)}
+}
+
+/* ---- Journal (audit trail) ---- */
+const jr={off:0,limit:50,total:0,loaded:false,rows:[],busy:false};
+const JR_TYPE={admin:'Administrateur',intervenant:'Intervenant',broadcast:'Broadcast',client:'Client',system:'Système'};
+const jrQs=()=>{const p=new URLSearchParams();for(const [k,id] of [['from','jrFrom'],['to','jrTo'],['type','jrType'],['ok','jrOk'],['q','jrQ']]){const v=$(id).value.trim();if(v)p.set(k,v)}return p};
+function jrDetail(d){if(!d||!Object.keys(d).length)return '<span class="sub">—</span>';return Object.entries(d).map(([k,v])=>'<div><b>'+esc(k)+'</b> : <code>'+esc(typeof v==='object'&&v!==null?JSON.stringify(v):String(v))+'</code></div>').join('')}
+async function renderJr(){
+  if(jr.loaded||jr.busy)return;jr.busy=true;
+  try{
+    const p=jrQs();p.set('limit',jr.limit);p.set('offset',jr.off);
+    const j=await json('GET','/journal?'+p);jr.rows=j.rows;jr.total=j.total;jr.loaded=true;
+    $('jrRows').innerHTML=j.rows.length?j.rows.map((r,i)=>{
+      const ok=r.status<400,d=new Date(r.at).toLocaleString(loc(),{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+      return `<tr data-i="${i}"><td class="mono">${esc(d)}</td><td><b>${esc(r.actor_name||'—')}</b><div class="sub">${esc(t(JR_TYPE[r.actor_type]||r.actor_type))}</div></td><td>${esc(t(r.action))}</td><td dir="ltr" class="sub">${esc(r.target?String(r.target).slice(0,12):'')}</td><td><span class="jrb ${ok?'ok':'err'}">${esc(t(ok?'Réussie':'Refusée'))}${ok?'':' · '+esc(r.status)}</span></td><td dir="ltr" class="sub">${esc(r.ip||'')}</td><td><button class="btn sm" type="button" data-jr="${i}">${esc(t('Détails'))}</button></td></tr>`}).join(''):`<tr><td colspan="7" class="sub" style="text-align:center;padding:18px">${esc(t('Aucune action enregistrée pour ces critères.'))}</td></tr>`;
+    const a=j.total?jr.off+1:0,b=jr.off+j.rows.length;
+    $('jrInfo').textContent=t('{a}–{b} sur {n}',{a,b,n:j.total});
+    $('jrPrev').disabled=jr.off<=0;$('jrNext').disabled=b>=j.total;
+  }catch(e){$('jrRows').innerHTML=`<tr><td colspan="7" class="sub">${esc(fail(e))}</td></tr>`}
+  finally{jr.busy=false}
+}
+const jrReload=()=>{jr.loaded=false;renderJr()};
+$('jrRows').addEventListener('click',e=>{const b=e.target.closest('[data-jr]');if(!b)return;const tr=b.closest('tr'),nx=tr.nextElementSibling;
+  if(nx&&nx.classList.contains('jrd')){nx.remove();return}
+  const r=jr.rows[Number(b.dataset.jr)],x=document.createElement('tr');x.className='jrd';
+  x.innerHTML='<td colspan="7"><div><b>'+esc(t('Adresse'))+'</b> : <code>'+esc(r.method+' '+r.path)+'</code></div>'+(r.target?'<div><b>'+esc(t('Référence'))+'</b> : <code>'+esc(r.target)+'</code></div>':'')+'<div><b>'+esc(t('Code de réponse'))+'</b> : <code>'+esc(r.status)+'</code></div>'+jrDetail(r.detail)+'</td>';tr.after(x)});
+for(const id of ['jrFrom','jrTo','jrType','jrOk'])$(id).onchange=()=>{jr.off=0;jrReload()};
+$('jrQ').oninput=()=>{clearTimeout(jrReload.t);jrReload.t=setTimeout(()=>{jr.off=0;jrReload()},400)};
+$('jrGo').onclick=()=>{jr.off=0;jrReload()};
+$('jrPrev').onclick=()=>{jr.off=Math.max(0,jr.off-jr.limit);jrReload()};
+$('jrNext').onclick=()=>{jr.off+=jr.limit;jrReload()};
+$('jrCsv').onclick=async()=>{try{const r=await api('GET','/journal/export/csv?'+jrQs());if(!r.ok)throw new Error('forbidden');const u=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=u;a.download='journal-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}catch(e){toast(fail(e))}};
+/* ---- Company configuration: payment account, online card payment, intervenant application on/off ---- */
+let cfgData=null;
+const CFG_LBL={'bank.holder':'Titulaire du compte','bank.ccp':'CCP (numéro et clé)','bank.rip':'RIP (Baridi Mob / Dahabia, 20 chiffres)','bank.rib':'RIB (CIB, 20 chiffres)','pay.provider':'Mode de paiement en ligne','pay.satimUser':'Identifiant SATIM (userName)','pay.satimTerminal':'Terminal SATIM (Merchant ID)','pay.satimUrl':'Adresse de l’API SATIM (facultatif)','pay.satimPass':'Mot de passe SATIM','pay.chargilyKey':'Clé secrète Chargily','pay.chargilyMode':'Mode Chargily','pay.chargilyUrl':'Adresse de l’API Chargily (facultatif)'};
+const cfgFail=e=>e.message==='pay_incomplete'?toast(t('Réglages incomplets : le paiement en ligne ne peut pas démarrer avec ces valeurs.')+(e.field?' ('+t(CFG_LBL[e.field]||e.field)+')':'')):e.message==='validation'&&e.field?toast(t('Valeur invalide : {f}',{f:t(CFG_LBL[e.field]||e.field)})):toast(fail(e));
+function cfgShow(){const v=$('cfProv').value;$('cfSat').style.display=v==='satim'?'grid':'none';$('cfCh').style.display=v==='chargily'?'grid':'none'}
+function cfgDraw(){
+  const c=cfgData;if(!c)return;
+  $('cfHolder').value=c.bank.holder||'';$('cfCcp').value=c.bank.ccp||'';$('cfRip').value=c.bank.rip||'';$('cfRib').value=c.bank.rib||'';
+  const p=c.pay;$('cfProv').value=p.provider||'';$('cfSatUser').value=p.satimUser||'';$('cfSatTerm').value=p.satimTerminal||'';$('cfSatUrl').value=p.satimUrl||'';$('cfSatPass').value='';$('cfSatClr').checked=false;
+  $('cfSatPassNote').textContent=p.satimPassSet?t('Enregistré (laissez vide pour le conserver)'):'';
+  $('cfChKey').value='';$('cfChClr').checked=false;$('cfChKeyNote').textContent=p.chargilyKeySet?t('Enregistré (laissez vide pour le conserver)'):'';$('cfChMode').value=p.chargilyMode||'';$('cfChUrl').value=p.chargilyUrl||'';
+  $('cfPayState').textContent=t('Actuellement actif : {p}',{p:p.effective+(p.online?'':' ('+t('virement et preuve')+')')});
+  $('cfDrvOn').checked=!!c.driverApp.enabled;cfgShow();
+}
+async function renderCfg(){
+  const card=$('cfgBank');if(card.dataset.loaded)return;                  // drawn once per visit: the page refreshes every 5 s and must not wipe what is being typed or chosen
+  card.dataset.loaded='1';
+  for(const id of ['cfgBank','cfgPay','cfgApp']){const e=$(id);if(e)e.style.display=''}
+  try{cfgData=await json('GET','/app-config');cfgDraw()}
+  catch(e){for(const id of ['cfgBank','cfgPay','cfgApp']){const x=$(id);if(x)x.style.display='none'}}      // general administrators only
+}
+$('cfProv').onchange=cfgShow;
+$('cfBankSave').onclick=async()=>{try{cfgData=await json('PUT','/app-config',{bank:{holder:$('cfHolder').value,ccp:$('cfCcp').value,rip:$('cfRip').value,rib:$('cfRib').value}});cfgDraw();toast(t('Compte de paiement enregistré ✓'))}catch(e){cfgFail(e)}};
+$('cfPaySave').onclick=async()=>{
+  const v=$('cfProv').value;if(v==='test'&&!confirm(t('Mode test : les paiements sont simulés, aucun argent réel n’est encaissé. Continuer ?')))return;
+  const clear=[];if($('cfSatClr').checked)clear.push('satimPass');if($('cfChClr').checked)clear.push('chargilyKey');
+  try{cfgData=await json('PUT','/app-config',{pay:{provider:v,satimUser:$('cfSatUser').value,satimTerminal:$('cfSatTerm').value,satimUrl:$('cfSatUrl').value,satimPass:$('cfSatPass').value,chargilyKey:$('cfChKey').value,chargilyMode:$('cfChMode').value,chargilyUrl:$('cfChUrl').value,clear}});cfgDraw();toast(t('Paiement en ligne enregistré ✓'))}catch(e){cfgFail(e)}};
+$('cfDrvSave').onclick=async()=>{try{cfgData=await json('PUT','/app-config',{driverApp:{enabled:$('cfDrvOn').checked}});cfgDraw();toast(t('Application intervenant : réglage enregistré ✓'))}catch(e){cfgFail(e)}};
+/* ---- SMS gateway made in the admin panel (secrets are never shown again: only “saved”) ---- */
+let gwClear=new Set();
+const GW_LBL={provider:'Mode d’envoi',sender:'Numéro ou nom d’expéditeur',siteUrl:'Adresse du site écrite dans les SMS',twilioSid:'SID du compte Twilio',twilioService:'Service de messagerie Twilio (facultatif)',twilioToken:'Jeton Twilio (Auth token)',httpUrl:'Adresse de la passerelle',httpMethod:'Méthode',httpBody:'Corps de la requête (méthode POST)',httpContentType:'Type du corps',httpHeaders:'En-têtes (JSON, facultatif)',httpOk:'Réponse attendue (expression, facultatif)'};
+function gwShow(){const v=$('gwProv').value;$('gwTw').style.display=v==='twilio'?'grid':'none';$('gwHt').style.display=v==='http'?'grid':'none'}
+function gwDraw(){
+  const g=smsData&&smsData.gateway;if(!g)return;gwClear=new Set();
+  $('gwProv').value=g.provider;$('gwSender').value=g.sender;$('gwSite').value=g.siteUrl;
+  $('gwSid').value=g.twilio.sid;$('gwSvc').value=g.twilio.service;
+  $('gwMeth').value=g.http.method==='POST'?'POST':'';$('gwBody').value=g.http.body;$('gwCt').value=g.http.contentType;$('gwOk').value=g.http.okRegex;
+  const sec=(inp,clr,isSet,txt)=>{$(inp).value='';$(inp).placeholder=isSet?txt:$(inp).dataset.ph||$(inp).placeholder;$(clr).classList.toggle('hide',!isSet)};
+  for(const i of ['gwUrl','gwHdr']){if(!$(i).dataset.ph)$(i).dataset.ph=$(i).placeholder}
+  sec('gwTok','gwTokClr',g.twilio.tokenSet,'••••••••  '+t('Enregistré ✓ — laissez vide pour le conserver'));
+  sec('gwUrl','gwUrlClr',g.http.urlSet,(g.http.urlHost||'')+'  '+t('Enregistré ✓ — laissez vide pour le conserver'));
+  sec('gwHdr','gwHdrClr',g.http.headersSet,(g.http.headerNames||[]).join(', ')+'  '+t('Enregistré ✓ — laissez vide pour le conserver'));
+  const bad=[(g.twilio.tokenSet&&!g.twilio.tokenReadable)||(g.http.urlSet&&!g.http.urlReadable)];
+  $('gwNote').textContent=(bad[0]?t('Secret illisible : saisissez-le de nouveau.')+' ':'')+t('Les clés et jetons sont enregistrés chiffrés et ne sont jamais réaffichés.');
+  gwShow();
+}
+function gwCollect(){
+  const g={provider:$('gwProv').value,sender:$('gwSender').value.trim(),siteUrl:$('gwSite').value.trim(),
+    twilio:{sid:$('gwSid').value.trim(),service:$('gwSvc').value.trim()},
+    http:{method:$('gwMeth').value,body:$('gwBody').value,contentType:$('gwCt').value.trim(),okRegex:$('gwOk').value.trim()}};
+  const tok=$('gwTok').value.trim();if(tok){g.twilio.token=tok;gwClear.delete('twilioToken')}
+  const url=$('gwUrl').value.trim();if(url){g.http.url=url;gwClear.delete('httpUrl')}
+  const hd=$('gwHdr').value.trim();if(hd){g.http.headers=hd;gwClear.delete('httpHeaders')}
+  g.clear=[...gwClear];return g;
+}
+$('gwProv').onchange=gwShow;
+for(const [btn,key,inp] of [['gwTokClr','twilioToken','gwTok'],['gwUrlClr','httpUrl','gwUrl'],['gwHdrClr','httpHeaders','gwHdr']])$(btn).onclick=()=>{gwClear.add(key);$(btn).classList.add('hide');$(inp).placeholder=$(inp).dataset.ph||'';toast(t('Sera effacé à l’enregistrement'))};
+$('gwSave').onclick=async()=>{
+  try{smsData=await json('PUT','/sms/gateway',gwCollect());smsDraw();toast(t('Passerelle enregistrée ✓'))}
+  catch(e){toast(e.message==='validation'&&e.field?t('Valeur invalide : {f}',{f:t(GW_LBL[e.field]||e.field)}):fail(e))}};
+$('smsReload').onclick=()=>renderSms(true);
+$('smsSave').onclick=async()=>{if(!smsData)return;
+  try{smsData=await json('PUT','/sms',smsCollect());smsDraw();toast(t('SMS enregistrés ✓'))}catch(e){toast(fail(e))}};
+$('smsTest').onclick=async()=>{const to=$('smsTo').value.trim();if(!to){toast(t('Entrez un numéro de test.'));return}
+  $('smsTest').disabled=true;
+  try{const r=await json('POST','/sms/test',{to,lang:['fr','en','ar'].includes(lang)?lang:'fr'});
+    toast(r.ok?t('SMS de test envoyé à {to}',{to:r.to}):t('Échec de l’envoi : {e}',{e:r.error==='no_provider'?t('aucune passerelle configurée'):r.error}));renderSms(true)}
+  catch(e){toast(e.message==='validation'?t('Numéro invalide.'):fail(e))}
+  finally{$('smsTest').disabled=false}};
+
+/* ---- Broadcast members: subscription state and actions ---- */
+function subCell(d){
+  const s=d.sub||{},canE=hasPerm('bcast','edit'),canC=hasPerm('bcast','create');
+  let st;
+  if(!s.required)st=`<span class="tag g">${esc(t('Non exigé'))}</span>`;
+  else if(s.active)st=`<span class="tag">${esc(t('Actif jusqu’au {d}',{d:fmtDate(s.until)}))}</span>`;
+  else st=`<span class="tag w">${esc(t(s.until?'Expiré':'À payer'))}</span>`;
+  let pend='';
+  if(s.pending){const pr=s.pending.proofs||[],needP=s.pending.method==='baridi',noP=needP&&!pr.length;
+    pend=`<div style="margin-top:4px"><small>${esc(s.pending.planNm)} · ${esc(money(s.pending.amount))} · ${esc(t(s.pending.method==='baridi'?'Baridi Mob':'Espèces'))}</small></div>`
+    +(needP?`<div class="acts" style="margin-top:4px">${pr.length?pr.map((x,i)=>`<button class="btn sm" data-ba="tsProof" data-k="${esc(d.id)}" data-p="${esc(x.id)}">📎 ${esc(t('Preuve {n}',{n:i+1}))}</button>`).join(''):`<span class="tag w">${esc(t('Preuve de paiement manquante'))}</span>`}</div>`:'')
+    +(canE?`<div class="acts" style="margin-top:4px"><button class="btn sm p" data-ba="tsOk" data-k="${esc(d.id)}" ${noP?`disabled title="${esc(t('Le membre doit d’abord joindre la preuve de paiement.'))}"`:''}>${esc(t('Valider le paiement'))}</button><button class="btn sm d" data-ba="tsNo" data-k="${esc(d.id)}">${esc(t('Refuser'))}</button></div>`:'')}
+  const act=canC?`<div class="acts" style="margin-top:4px"><button class="btn sm" data-ba="tsGift" data-k="${esc(d.id)}">🎁 ${esc(t('Offrir un forfait'))}</button><button class="btn sm" data-ba="tsReq" data-k="${esc(d.id)}">${esc(t(s.required?'Ne plus exiger':'Exiger'))}</button>${s.required&&s.active?`<button class="btn sm d" data-ba="tsEnd" data-k="${esc(d.id)}">${esc(t('Arrêter maintenant'))}</button>`:''}</div>`:'';
+  return st+pend+act;
+}
 /* ---- wiring ---- */
-function selTab(v){if(!hasPerm(v,'view')&&!(v==='acc'&&me&&me.master))v=hasPerm('ov','view')?'ov':'req';tab=v;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.v===v));
-  ['ov','req','sub','drv','sta','fb','pay','co','pri','acc','bcast'].forEach(k=>$('v-'+k).classList.toggle('hide',k!==v));
+function selTab(v){if(!hasPerm(v,'view')&&!(v==='acc'&&me&&me.master))v=hasPerm('ov','view')?'ov':'req';tab=v;if(v==='pri'){const e=$('teamCard');if(e)delete e.dataset.loaded}if(v==='co'){for(const id of ['smsCard','areaCard','cfgBank']){const e=$(id);if(e)delete e.dataset.loaded}}if(v==='jr')jr.loaded=false;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.v===v));
+  ['ov','req','sub','drv','sta','fb','pay','co','jr','pri','acc','bcast'].forEach(k=>$('v-'+k).classList.toggle('hide',k!==v));
   $('csv').classList.toggle('hide',!['req','sub','fb'].includes(v)||!hasPerm(v,'export'))}
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{selTab(b.dataset.v);render()});
 $('rq').oninput=renderReq;$('sq').oninput=renderSub;

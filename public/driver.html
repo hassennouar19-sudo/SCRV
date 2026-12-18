@@ -52,6 +52,12 @@ header{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .tag{padding:3px 10px;border-radius:10px;font-size:12px;font-weight:700;background:var(--brand2);color:var(--brand);white-space:nowrap}
 .tag.w{background:var(--amber2);color:var(--amber)}.tag.b{background:var(--warn2);color:var(--warn)}
+.subc.need{border-color:var(--amber);background:var(--amber2)}.subc h3{margin:0 0 6px;font-size:17px}
+.plan{display:flex;align-items:center;gap:10px;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px;cursor:pointer;background:var(--card)}
+.plan.on{border-color:var(--brand);background:var(--brand2)}.plan input{width:20px;height:20px;accent-color:var(--brand);flex:none}.plan b{flex:1}
+.cpy{margin-inline-start:8px;border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:8px;padding:1px 9px;font:inherit;font-size:12px;cursor:pointer;vertical-align:middle;direction:ltr}.cpy:active{transform:scale(.96)}
+.bankr{font-size:14px;direction:ltr;text-align:start;word-break:break-all}
+.proofbox{margin-top:12px}.proofbox .pf{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;font-size:14px;word-break:break-all}.proofbox .pf .btn{width:auto;min-width:38px}.proofok{color:var(--ok);font-weight:700;margin:10px 0 0}
 .err{color:var(--warn);min-height:20px}
 a{color:var(--brand);font-weight:600}
 h2{font-size:14px;color:var(--mute);margin:18px 0 8px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
@@ -101,7 +107,8 @@ textarea.inp{min-height:70px;resize:vertical;margin-top:8px}
 <body>
 <div class="app">
   <div class="outdated hide" id="outdated" role="alert"></div>
-  <div id="login" class="login">
+  <div id="offBox" class="login hide"><img src="/logo.png" alt="Logo S.C.R.V"><h2 data-k="appOffT"></h2><p class="mute" data-k="appOffX"></p><p style="margin:14px 0 0"><a class="btn" href="/join.html" data-k="appOffBack"></a></p></div>
+  <div id="login" class="login hide">
     <div class="ctl"><select class="lng" aria-label="Language"></select><button class="thm" type="button" data-kt="theme">🌙</button></div>
     <img src="/logo.png" alt="Logo S.C.R.V">
     <div class="ar" lang="ar" dir="rtl">رفيقي</div>
@@ -112,13 +119,15 @@ textarea.inp{min-height:70px;resize:vertical;margin-top:8px}
       <input class="inp" id="pin" type="password" inputmode="numeric" autocomplete="current-password" data-kp="pin">
       <button class="btn p big" id="go" type="submit" data-k="login"></button>
       <div class="err" id="lerr" role="alert"></div>
+      <div class="offerw hide" id="lapp" role="status"></div>
     </form>
-    <p style="margin:14px 0 0"><a href="/join.html" data-k="joinLink" style="color:var(--brand);font-weight:600"></a></p>
+    <p style="margin:14px 0 0"><a class="btn" id="joinA" href="/join.html" data-k="joinLink"></a></p>
     <button class="btn hide" id="inst1" type="button" data-k="install"></button>
     <p class="mute hide" id="instHelp1"></p>
   </div>
 
   <div id="main" class="hide">
+    <style>#main.payonly .who,#main.payonly .alerts,#main.payonly h2,#main.payonly #mine,#main.payonly #open,#main.payonly #past,#main.payonly #banner,#main.payonly #inst2,#main.payonly #instHelp2{display:none!important}</style>
     <header>
       <div class="brand"><img src="/logo.png" alt="Logo S.C.R.V"><div class="nm"><span class="ar" lang="ar" dir="rtl">رفيقي</span><span class="en" data-k="brandSub"></span></div></div>
       <div class="ctl sp"><select class="lng" aria-label="Language"></select><button class="thm" type="button" data-kt="theme">🌙</button>
@@ -128,6 +137,7 @@ textarea.inp{min-height:70px;resize:vertical;margin-top:8px}
     <div class="who"><span class="stb hide" id="myst"></span><span class="stb hide" id="myrec"></span><span class="dot" id="net"></span><span id="upd"></span></div>
     <div class="banner hide" id="banner" role="status"><span id="bannerT"></span><button type="button" id="bannerX" data-k="ok"></button></div>
     <div class="alerts"><button class="btn hide" id="sndBtn" type="button" data-k="soundOn"></button><button class="btn hide" id="ntfBtn" type="button" data-k="notifOn"></button></div>
+    <div id="subBox" class="hide"></div>
     <h2><span data-k="mine"></span><span class="cnt hide" id="mineN" aria-live="polite"></span></h2>
     <div id="mine"></div>
     <h2 id="openH" class="hide" data-k="pool"></h2>
@@ -163,13 +173,13 @@ textarea.inp{min-height:70px;resize:vertical;margin-top:8px}
   </div>
 </div>
 
-<script src="/driver-i18n.js?v=2.14.29"></script>
+<script src="/driver-i18n.js?v=2.14.37"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
 async function applyCompanyLogo(){try{const r=await fetch('/api/config',{cache:'no-store'});if(!r.ok)return;const c=(await r.json()).company||{};if(c.logoDriver){document.querySelectorAll('img[src="/logo.png"]').forEach(i=>i.src=c.logoDriver);}}catch(e){}}
 applyCompanyLogo();
-const APP_V='2.14.29';         // must match APP_VERSION in server.js
+const APP_V='2.14.37';         // must match APP_VERSION in server.js
 const D=window.DRV_TR;   // driver-i18n.js: fr / en / ar / es
 const LANGS={fr:'Français',en:'English',ar:'العربية'},LOC={fr:'fr-DZ',en:'en-GB',ar:'ar-DZ'};
 let lang=(()=>{try{const s=localStorage.getItem('scrv_drv_lang');if(LANGS[s])return s}catch(e){}const n=(navigator.language||'fr').slice(0,2);return LANGS[n]?n:'fr'})();
@@ -217,6 +227,11 @@ document.querySelectorAll('.thm').forEach(b=>b.onclick=toggleTheme);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',themeBtns);
 let tok=null,timer=null,editing=false,known=null,data=null,online=true,meDrv=null,lastUpd=null;
 try{tok=localStorage.getItem('scrv_driver')}catch(e){}
+
+function copyTxt(v,btn){const done=()=>{const o=btn.dataset.o||btn.textContent;btn.dataset.o=o;btn.textContent='✓ '+t('copied');setTimeout(()=>{btn.textContent=o},1600)};
+  const fb=()=>{const a=document.createElement('textarea');a.value=v;a.setAttribute('readonly','');a.style.cssText='position:fixed;top:0;opacity:0';document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(e){}a.remove()};
+  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(v).then(done,fb);else fb()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-copy]');if(b){e.preventDefault();copyTxt(b.dataset.copy,b)}});
 function esc(v){const d=document.createElement('div');d.textContent=v==null?'':String(v);return d.innerHTML}
 function money(n){return (n||0).toLocaleString(LOC[lang])+' '+t('DA')}
 function hm(iso){return new Date(iso).toLocaleTimeString(LOC[lang],{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}
@@ -231,17 +246,23 @@ async function call(method,path,body){
   const r=await fetch('/api/driver'+path,{method,headers:{...(tok?{Authorization:'Bearer '+tok}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
   if((r.headers.get('Content-Type')||'').includes('json')){const v=r.headers.get('X-SCRV-Version')||'?';if(v!==srvV){srvV=v;outdatedShow()}}   // pages newer than the running server program
   let j={};try{j=await r.json()}catch(e){}
+  if(r.status===503&&j.error==='driver_app_off'){showOff();throw new Error('off')}
   if(r.status===401&&tok){logout();throw new Error('session')}
   if(!r.ok)throw new Error(D.fr.err[j.error]?lab('err',j.error):t('serverErr',{e:j.error||r.status}));
   return j;
 }
 async function login(){
-  $('lerr').textContent='';$('go').disabled=true;
-  try{const j=await call('POST','/login',{ph:$('ph').value.trim(),pin:$('pin').value});tok=j.token;try{localStorage.setItem('scrv_driver',tok)}catch(e){}$('pin').value='';unlockSound();start()}
+  $('lerr').textContent='';$('lapp').classList.add('hide');$('go').disabled=true;
+  const ph=$('ph').value.trim();$('joinA').href='/join.html'+(ph?'?ph='+encodeURIComponent(ph):'');       // unknown number → the procedure, number already filled in
+  try{const j=await call('POST','/entry',{ph,pin:$('pin').value});     // one login for members and applicants
+    if(j.state==='application'){                                         // not a member (yet): show where the request stands
+      $('lapp').textContent=t(j.status==='rejected'?(j.reason?'entryRejectedR':'entryRejected'):j.status==='approved'?'entryInactive':'entryPending',{r:j.reason||''});$('lapp').classList.remove('hide');$('pin').value='';return}
+    tok=j.token;try{localStorage.setItem('scrv_driver',tok)}catch(e){}$('pin').value='';unlockSound();start()}
   catch(e){$('lerr').textContent=e.message==='Failed to fetch'?t('unreachable'):e.message}
   finally{$('go').disabled=false}
 }
-function logout(){tok=null;known=null;pendingN(0);try{localStorage.removeItem('scrv_driver')}catch(e){}clearInterval(timer);$('main').classList.add('hide');$('login').classList.remove('hide');instShow()}
+function logout(){tok=null;known=null;pendingN(0);try{localStorage.removeItem('scrv_driver')}catch(e){}clearInterval(timer);$('main').classList.add('hide');location.replace('/join.html')}       // every sign-in is done on the join page
+function showOff(){clearInterval(timer);$('main').classList.add('hide');$('login').classList.add('hide');$('offBox').classList.remove('hide')}
 function start(){$('login').classList.add('hide');$('main').classList.remove('hide');load();clearInterval(timer);timer=setInterval(()=>{if(!editing&&!modalOpen())load()},5000);instShow();alertBtns()}
 const modalOpen=()=>!$('mCancel').classList.contains('hide')||!$('mDone').classList.contains('hide');
 
@@ -261,8 +282,117 @@ function netShow(){
   $('upd').textContent=lastUpd?t('updated',{h:lastUpd.toLocaleTimeString(LOC[lang],{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}):'';
   $('upd').textContent+=' · v'+APP_V;
 }
+/* ---- team subscription: Broadcast members who joined from /join.html pay a plan; the admin validates the payment ---- */
+let subSig=null,subInfo=null,subPick={plan:null,method:'baridi'},subOpen=false,subMsg='',subBusy=false,subFiles=[];
+const subDate=iso=>new Date(iso).toLocaleDateString(LOC[lang],{day:'2-digit',month:'long',year:'numeric'});
+const subMethodName=m=>t(m==='baridi'?'subBaridi':m==='forfait'?'subForfait':'subCash');
+async function subRender(force){
+  const box=$('subBox'),sb=meDrv&&meDrv.sub;
+  if(!sb||!sb.required){box.classList.add('hide');box.innerHTML='';box.dataset.h='';subSig=null;subInfo=null;return}
+  const sig=[sb.blocked,sb.active,sb.until,sb.pending,lang].join('|');
+  if(sig===subSig&&!force)return;
+  const dataSig=[sb.blocked,sb.active,sb.until,sb.pending].join('|');
+  if(!subInfo||subInfo.sig!==dataSig||force){                         // details (plans, bank, history) only when his state changed
+    try{const j=await call('GET','/subscription');j.sig=dataSig;subInfo=j}catch(e){if(e.message==='session')return;subInfo=null;subSig=null;box.classList.remove('hide');box.dataset.h='';box.innerHTML=`<div class="card err">${esc(t('subLoadErr'))}</div>`;return}
+  }
+  subSig=sig;subDraw();
+}
+function subDraw(){
+  const box=$('subBox'),sb=meDrv.sub,I=subInfo;box.classList.remove('hide');
+  const pick=(I.plans||[]).find(p=>p.id===subPick.plan);if(!pick&&I.plans&&I.plans.length)subPick.plan=I.plans[0].id;
+  const cur=(I.plans||[]).find(p=>p.id===subPick.plan);
+  let h='';
+  if(I.pending){
+    const p=I.pending,needP=p.proofRequired&&!p.proofs;
+    h=`<div class="card subc need"><h3>${needP?'📎':'⏳'} ${esc(t(needP?'subWaitProof':'subPending'))}</h3><div>${esc(t('subPendingD',{p:p.planNm,a:money(p.amount),m:subMethodName(p.method)}))}</div>`
+     +`<p class="mute">${esc(t(p.method==='baridi'?'subBaridiHelp':'subCashHelp',{a:money(p.amount)}))}</p>`
+     +(p.method==='baridi'?subBankHtml():'')
+     +(p.proofRequired?(p.proofs?`<p class="proofok">✓ ${esc(t('subProofSent',{n:p.proofs}))}</p>`:`<p class="offerw">${esc(t('subProofNeedD'))}</p>`)
+        +(p.proofs<5?subPickerHtml(p.proofs?'subProofMore':'subProofAdd')+`<div class="err" id="subErr" role="alert">${esc(subMsg)}</div>`
+          +(subFiles.length?`<button class="btn p" type="button" data-sub="sendproof" style="margin-bottom:8px" ${subBusy?'disabled':''}>${esc(t('subProofSend'))}</button>`:''):''):'')
+     +`<button class="btn" type="button" data-sub="cancel">${esc(t('subCancel'))}</button></div>`;
+  }else{
+    const showForm=sb.blocked||subOpen;
+    if(sb.active&&!showForm){
+      h=`<div class="card subc"><div><b>✅ ${esc(t('subActive',{d:subDate(sb.until)}))}</b></div><div class="row"><button class="btn sm" type="button" data-sub="open">${esc(t('subRenew'))}</button></div></div>`;
+    }else{
+      const last=(I.history||[])[0];
+      h=`<div class="card subc ${sb.blocked?'need':''}"><h3>${esc(t(sb.blocked?(sb.until?'subTitleExpired':'subTitleNew'):'subRenew'))}</h3>`
+       +(sb.blocked?`<p class="mute">${esc(t(sb.until?'subIntroExpired':'subIntroNew'))}</p>`:'')
+       +(last&&last.status==='refused'?`<p class="offerw">${esc(last.note?t('subRefusedN',{n:last.note}):t('subRefused'))}</p>`:'');
+      if(!(I.plans||[]).length)h+=`<p class="mute">${esc(t('subNoPlan'))}</p>`;
+      else{
+        h+=`<div class="mute"><b>${esc(t('subPlans'))}</b></div>`;
+        for(const p of I.plans)h+=`<label class="plan ${p.id===subPick.plan?'on':''}"><input type="radio" name="subPlan" value="${p.id}" ${p.id===subPick.plan?'checked':''}><b>${esc(p.nm)}</b><span class="mute">${esc(t('subDays',{n:p.days}))}</span><b>${esc(p.amount?money(p.amount):t('subFree'))}</b></label>`;
+        if(cur&&cur.amount>0){
+          h+=`<div class="mute" style="margin-top:12px"><b>${esc(t('subMethod'))}</b></div>`;
+          for(const m of ['baridi','cash'])h+=`<label class="plan ${subPick.method===m?'on':''}"><input type="radio" name="subMethod" value="${m}" ${subPick.method===m?'checked':''}><b>${esc(t(m==='baridi'?'subBaridi':'subCash'))}</b></label>`;
+          h+=`<p class="mute">${esc(t(subPick.method==='baridi'?'subBaridiHelp':'subCashHelp',{a:money(cur.amount)}))}</p>`+(subPick.method==='baridi'?subBankHtml()+subPickerHtml('subProofAdd'):'');
+        }
+        h+=`<div class="err" id="subErr" role="alert">${esc(subMsg)}</div><div class="row"><button class="btn p" type="button" data-sub="go" ${subBusy?'disabled':''}>${esc(t(cur&&cur.amount>0?'subConfirm':'subFreeConfirm'))}</button>${sb.active?`<button class="btn" type="button" data-sub="close" style="max-width:130px">${esc(t('subClose'))}</button>`:''}</div>`;
+      }
+      h+='</div>';
+    }
+  }
+  if(box.dataset.h!==h){box.innerHTML=h;box.dataset.h=h}      // not rebuilt when unchanged, so selected text survives
+}
+function subPickerHtml(labelKey){
+  const f=subFiles.map((x,i)=>`<div class="pf"><span>${esc(x.name)}</span><button class="btn sm" type="button" data-sub="rm" data-i="${i}" aria-label="✕">✕</button></div>`).join('');
+  return `<div class="proofbox"><div class="mute"><b>${esc(t('subProofTitle'))}</b></div><label class="btn" for="subFile" style="display:block;text-align:center;margin-top:6px;cursor:pointer">${esc(t(labelKey))}</label>`
+    +`<input id="subFile" class="hide" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple>${f}</div>`;
+}
+async function callRaw(path,file){                       // one proof file, sent as it is
+  const r=await fetch('/api/driver'+path,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':file.type||'application/octet-stream'},body:file});
+  let j={};try{j=await r.json()}catch(e){}
+  if(r.status===503&&j.error==='driver_app_off'){showOff();throw new Error('off')}
+  if(r.status===401&&tok){logout();throw new Error('session')}
+  if(!r.ok)throw new Error(D.fr.err[j.error]?lab('err',j.error):t('serverErr',{e:j.error||r.status}));
+  return j;
+}
+async function subSend(){while(subFiles.length){await callRaw('/subscription/proof',subFiles[0]);subFiles.shift()}}
+const cpv=(k,v)=>/^(subRip|subRib)$/.test(k)?String(v).replace(/\s+/g,''):String(v);       // account numbers are copied without spaces
+function subBankHtml(){const b=(subInfo&&subInfo.bank)||{};const r=[['subHolder',b.holder],['subCcp',b.ccp],['subRip',b.rip],['subRib',b.rib]].filter(x=>x[1]);
+  return r.length?`<div class="bankr">${r.map(x=>`<div><span class="mute">${esc(t(x[0]))}</span> <b>${esc(x[1])}</b> <button type="button" class="cpy" data-copy="${esc(cpv(x[0],x[1]))}">${esc(t('copy'))}</button></div>`).join('')}</div>`:''}
+$('subBox').addEventListener('change',e=>{
+  if(e.target.id==='subFile'){
+    let room=5-((subInfo&&subInfo.pending&&subInfo.pending.proofs)||0)-subFiles.length;subMsg='';
+    for(const f of e.target.files){if(room<=0||f.size>6*1024*1024||!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(f.type)){subMsg=t('subProofLimit');continue}subFiles.push(f);room--}
+    subDraw();return}
+  if(e.target.name==='subPlan')subPick.plan=Number(e.target.value);
+  else if(e.target.name==='subMethod')subPick.method=e.target.value;else return;
+  subMsg='';subDraw();
+});
+$('subBox').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-sub]');if(!b)return;const a=b.dataset.sub;
+  if(a==='open'){subOpen=true;subDraw();return}
+  if(a==='close'){subOpen=false;subMsg='';subDraw();return}
+  if(a==='cancel'){if(!confirm(t('subCancelAsk')))return;
+    try{await call('DELETE','/subscription');subSig=null;await load()}catch(er){if(er.message!=='session')alert(er.message)}return}
+  if(a==='rm'){subFiles.splice(Number(b.dataset.i),1);subMsg='';subDraw();return}
+  if(a==='sendproof'){
+    if(subBusy||!subFiles.length)return;subBusy=true;subMsg='';subDraw();
+    try{await subSend();subSig=null;subInfo=null;await load()}
+    catch(er){if(er.message==='session')return;subMsg=t('subProofFail',{e:er.message==='Failed to fetch'?t('unreachable'):er.message})}
+    finally{subBusy=false;if(subInfo)subDraw()}
+    return}
+  if(a==='go'){
+    if(subBusy||!subInfo)return;const cur=(subInfo.plans||[]).find(p=>p.id===subPick.plan);if(!cur)return;
+    const needP=cur.amount>0&&subPick.method==='baridi';             // a transfer comes with its proof: no request without it
+    if(needP&&!subFiles.length){subMsg=t('subProofNeed');subDraw();return}
+    subBusy=true;subMsg='';subDraw();
+    try{
+      await call('POST','/subscription',{planId:cur.id,method:cur.amount>0?subPick.method:'cash'});subOpen=false;
+      if(needP){try{await subSend()}catch(er){if(er.message==='session')return;subMsg=t('subProofFail',{e:er.message==='Failed to fetch'?t('unreachable'):er.message})}}   // the request exists: he can retry the proof from the next screen
+      subSig=null;subInfo=null;await load()}
+    catch(er){if(er.message==='session')return;subMsg=er.message==='Failed to fetch'?t('unreachable'):er.message}
+    finally{subBusy=false;if(subSig!==null||subInfo)subDraw()}
+  }
+});
+
 function render(){
+  $('main').classList.toggle('payonly',!!(meDrv&&meDrv.sub&&meDrv.sub.payOnly));     // never paid: only the payment screen, no missions, no alerts
   offerDecisions();
+  subRender().catch(e=>console.error(e));
   const OPEN=['assigned','enroute','arrived'];
   const mine=data.filter(r=>r.mine&&OPEN.includes(r.status)),open=data.filter(r=>!r.mine),past=data.filter(r=>r.mine&&!OPEN.includes(r.status));
   // a mission assigned since the last refresh and waiting for his answer → banner + vibration + sound
@@ -541,9 +671,9 @@ async function installApp(n){
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEvt=e;instShow()});
 window.addEventListener('appinstalled',()=>{instEvt=null;instShow()});
 $('inst1').onclick=()=>installApp(1);$('inst2').onclick=()=>installApp(2);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js?v=2.14.29',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js?v=2.14.37',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
 applyI18n();themeBtns();instShow();
-if(tok)start();
+if(tok)start();else location.replace('/join.html');
 </script>
 </body>
 </html>
