@@ -173,13 +173,13 @@ textarea.inp{min-height:70px;resize:vertical;margin-top:8px}
   </div>
 </div>
 
-<script src="/driver-i18n.js?v=2.14.37"></script>
+<script src="/driver-i18n.js?v=2.14.38"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
 async function applyCompanyLogo(){try{const r=await fetch('/api/config',{cache:'no-store'});if(!r.ok)return;const c=(await r.json()).company||{};if(c.logoDriver){document.querySelectorAll('img[src="/logo.png"]').forEach(i=>i.src=c.logoDriver);}}catch(e){}}
 applyCompanyLogo();
-const APP_V='2.14.37';         // must match APP_VERSION in server.js
+const APP_V='2.14.38';         // must match APP_VERSION in server.js
 const D=window.DRV_TR;   // driver-i18n.js: fr / en / ar / es
 const LANGS={fr:'Français',en:'English',ar:'العربية'},LOC={fr:'fr-DZ',en:'en-GB',ar:'ar-DZ'};
 let lang=(()=>{try{const s=localStorage.getItem('scrv_drv_lang');if(LANGS[s])return s}catch(e){}const n=(navigator.language||'fr').slice(0,2);return LANGS[n]?n:'fr'})();
@@ -671,7 +671,7 @@ async function installApp(n){
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEvt=e;instShow()});
 window.addEventListener('appinstalled',()=>{instEvt=null;instShow()});
 $('inst1').onclick=()=>installApp(1);$('inst2').onclick=()=>installApp(2);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js?v=2.14.37',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js?v=2.14.38',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
 applyI18n();themeBtns();instShow();
 if(tok)start();else location.replace('/join.html');
 </script>

@@ -98,13 +98,20 @@ textarea.inp{min-height:84px;resize:vertical}
 .agree input{margin-top:3px;width:18px;height:18px;flex:none}
 
 .hp{position:absolute;top:0;left:0;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0);pointer-events:none}
+
+.cpy{margin-inline-start:8px;border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:8px;padding:2px 10px;font:inherit;font-size:12px;cursor:pointer;vertical-align:middle;direction:ltr}.cpy:active{transform:scale(.96)}
+.bankr{font-size:.92rem;text-align:start;word-break:break-all}.bankr div{padding:6px 0;border-top:1px solid var(--line)}.bankr div:first-child{border-top:0}.bankr b{direction:ltr;unicode-bidi:plaintext}
+html{width:100%;overflow-x:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{min-height:100vh;min-height:100dvh;overflow-x:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+img,video,canvas,svg{max-width:100%}input,select,textarea,button{max-width:100%}
+@media(max-width:360px){.wrap{padding-left:12px;padding-right:12px}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="hd">
     <div class="ctl"><button id="back" type="button" class="hide"></button><select class="lng" id="lng" aria-label="Language"><option value="fr">Français</option><option value="en">English</option><option value="ar">العربية</option></select><button id="th" type="button" aria-label="Theme">🌙</button></div>
-    <div class="brand"><img id="logo" src="/logo.png" alt="Logo S.C.R.V"><div><h1 class="rk" lang="ar" dir="rtl">رفيقي</h1><div class="mute">S.C.R.V · <span dir="rtl" lang="ar">مؤسسة الرفيق لتصليح المركبات</span></div></div></div>
+    <div class="brand"><img id="logo" src="/logo.png" alt="Logo S.C.R.V"><div><h1 class="rk" lang="ar" dir="rtl">رفيقي</h1><div class="mute">S.C.R.V · <span data-k="company">مؤسسة الرفيق لتصليح المركبات</span></div></div></div>
   </header>
   <!-- 1. entry page: one login (members and applicants) and the way into the join procedure -->
   <section id="home" class="home">
@@ -201,6 +208,11 @@ textarea.inp{min-height:84px;resize:vertical}
     <button class="btn g" id="sRefresh" data-k="refresh"></button>
     <button class="btn g hide" id="sNew" data-k="new_app"></button>
   </div>
+  <div id="acctCard" class="card hide" style="margin-top:12px">
+    <h2 data-k="acct_t"></h2>
+    <p class="sub" style="margin:0 0 6px" data-k="acct_d"></p>
+    <div class="bankr" id="acctRows"></div>
+  </div>
 </div>
 
 <script>
@@ -244,10 +256,23 @@ Object.assign(TR.fr,{inact_t:"Compte intervenant inactif",inact_d:"Bonjour {nm},
 Object.assign(TR.en,{inact_t:"Intervenant account inactive",inact_d:"Hello {nm}, your account is currently inactive: it cannot sign in to the app or receive missions.",inact_r:"Reason:",inact_r0:"deactivated by the administration.",inact_c:"To have it reactivated or for more information, please contact the S.C.R.V team on the number below:",inact_c0:"To have it reactivated or for more information, please contact the S.C.R.V team.",driver_app_off:"The intervenant application is switched off by the administration for now. Please try again later.",lg_t:'Already a member? Sign in',lg_d:'Your space, or the status of your request.',lg_go:'Sign in',lg_or:'Not in the team yet?',bad_login:'Wrong phone number or PIN. Not registered yet? Follow the procedure below.'});
 Object.assign(TR.ar,{inact_t:"حساب المتدخل غير نشط",inact_d:"مرحبًا {nm}، حسابك غير نشط حاليًا: لا يمكنه تسجيل الدخول إلى التطبيق ولا استقبال المهام.",inact_r:"السبب:",inact_r0:"تم التعطيل من طرف الإدارة.",inact_c:"لإعادة تفعيله أو للمزيد من المعلومات، يرجى الاتصال بفريق S.C.R.V على الرقم أدناه:",inact_c0:"لإعادة تفعيله أو للمزيد من المعلومات، يرجى الاتصال بفريق S.C.R.V.",driver_app_off:"تطبيق المتدخل معطّل مؤقتًا من طرف الإدارة. أعد المحاولة لاحقًا.",lg_t:'هل أنت عضو بالفعل؟ سجّل الدخول',lg_d:'للدخول إلى فضائك أو لمعرفة حالة طلبك.',lg_go:'تسجيل الدخول',lg_or:'لست ضمن الفريق بعد؟',bad_login:'رقم الهاتف أو الرمز السري غير صحيح. لست مسجلًا بعد؟ اتبع الخطوات أدناه.'});
 let cats=[],ticket=null,pendingDocs=[],TKEY='scrv_join_ticket';
+Object.assign(TR.fr,{"company": "Société El Rafiq de réparation automobile", "acct_t": "Compte S.C.R.V", "acct_d": "Coordonnées pour régler votre abonnement. Appuyez sur « Copier » puis envoyez la preuve de paiement.", "a_holder": "Titulaire :", "a_ccp": "Compte CCP :", "a_rip": "RIP :", "a_rib": "RIB :", "copy": "Copier", "copied": "Copié"});
+Object.assign(TR.en,{"company": "El Rafiq Vehicle Repair Company", "acct_t": "S.C.R.V account", "acct_d": "Details to pay your subscription. Tap “Copy”, then send the proof of payment.", "a_holder": "Account holder:", "a_ccp": "CCP account:", "a_rip": "RIP:", "a_rib": "RIB:", "copy": "Copy", "copied": "Copied"});
+Object.assign(TR.ar,{"company": "مؤسسة الرفيق لتصليح المركبات", "acct_t": "حساب S.C.R.V", "acct_d": "بيانات تسديد اشتراكك. اضغط «نسخ» ثم أرسل إثبات الدفع.", "a_holder": "صاحب الحساب:", "a_ccp": "حساب CCP:", "a_rip": "RIP:", "a_rib": "RIB:", "copy": "نسخ", "copied": "تم النسخ"});
+/* S.C.R.V payment account with copy buttons (set in the admin panel > Company Info); shown to applicants and members */
+let BANK={};fetch('/api/config').then(r=>r.json()).then(c=>{BANK=c.bank||{};drawAcct()}).catch(()=>{});
+function copyTxt(v,b){const ok=()=>{if(!b)return;const o=b.dataset.o||b.textContent;b.dataset.o=o;b.textContent=T('copied');setTimeout(()=>{b.textContent=T('copy');},1500)};
+  const fb=()=>{const a=document.createElement('textarea');a.value=v;a.setAttribute('readonly','');a.style.cssText='position:fixed;top:0;opacity:0';document.body.appendChild(a);a.select();try{document.execCommand('copy')}catch(_){}a.remove();ok()};
+  try{navigator.clipboard.writeText(v).then(ok,fb)}catch(e){fb()}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-copy]');if(b){e.preventDefault();copyTxt(b.dataset.copy,b)}});
+function drawAcct(){const c=$('acctCard');if(!c)return;const B=BANK||{},rows=[['a_holder',B.holder,0],['a_ccp',B.ccp,0],['a_rip',B.rip,1],['a_rib',B.rib,1]].filter(x=>x[1]);
+  const show=rows.length&&!$('status').classList.contains('hide')&&lastStatus&&(lastStatus.state==='inactive'||lastStatus.status==='pending'||lastStatus.status==='approved');
+  c.classList.toggle('hide',!show);const box=$('acctRows');box.textContent='';
+  for(const [k,v,n] of rows){const d=document.createElement('div'),l=document.createElement('span');l.className='mute';l.textContent=T(k)+' ';const b=document.createElement('b');b.textContent=v;const bt=document.createElement('button');bt.type='button';bt.className='cpy';bt.dataset.copy=n?String(v).replace(/\s+/g,''):String(v);bt.textContent=T('copy');d.append(l,b,bt);box.appendChild(d)}}
 function applyLang(){
   document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';$('lng').value=lang;
   document.querySelectorAll('[data-k]').forEach(e=>e.textContent=T(e.dataset.k));
-  document.title='S.C.R.V – '+T('title');$('back').textContent=(lang==='ar'?'› ':'‹ ')+T('back');drawKinds();drawRecap();drawCats();if(!$('status').classList.contains('hide'))showStatus(lastStatus);
+  document.title='S.C.R.V – '+T('title');$('back').textContent=(lang==='ar'?'› ':'‹ ')+T('back');drawKinds();drawRecap();drawCats();if(!$('status').classList.contains('hide'))showStatus(lastStatus);drawAcct();
 }
 $('th').onclick=()=>{const d=document.documentElement,cur=d.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'),v=cur==='dark'?'light':'dark';d.dataset.theme=v;$('th').textContent=v==='dark'?'☀️':'🌙';try{localStorage.setItem('scrv-theme',v)}catch(_){}};
 {const d=document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');$('th').textContent=d==='dark'?'☀️':'🌙'}
@@ -359,7 +384,7 @@ $('retryBtn').onclick=async()=>{
 
 let lastStatus=null,creds=null;
 function showStatus(s){
-  lastStatus=s;show('status');
+  lastStatus=s;show('status');setTimeout(drawAcct,0);
   const oc=$('sContact');if(oc)oc.remove();
   if(s.state==='inactive'){                                          // right PIN but the account is switched off: say why and whom to call
     const c=s.contact||{},ph=String(c.phone||'').trim();
@@ -431,7 +456,7 @@ $('lform').addEventListener('submit',async ev=>{
   finally{$('lgo').disabled=false}
 });
 
-if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js?v=2.14.37',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js?v=2.14.38',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
 </script>
 </body>
 </html>

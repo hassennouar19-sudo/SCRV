@@ -479,13 +479,13 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"], .p
   <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="edx" data-t="Annuler"></button><button class="btn p" id="eds" data-t="Enregistrer"></button></div></div></dialog>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="/admin-i18n.js?v=2.14.37"></script>
+<script src="/admin-i18n.js?v=2.14.38"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
 
 /* ---- language (fr / en / ar) and day / night ---- */
-const APP_V='2.14.37';         // must match APP_VERSION in server.js
+const APP_V='2.14.38';         // must match APP_VERSION in server.js
 const LANGS={fr:'Français',en:'English',ar:'العربية'},LOC={fr:'fr-DZ',en:'en-GB',ar:'ar-DZ'};
 let srvV=null;
 function outdatedShow(){const o=$('outdated'),bad=srvV&&srvV!==APP_V;o.classList.toggle('hide',!bad);
