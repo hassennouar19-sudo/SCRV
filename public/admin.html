@@ -460,7 +460,7 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"], .p
         <div class="wrap" style="margin-top:12px"><table><thead><tr><th data-t="Catégorie"></th><th data-t="Ordre"></th><th data-t="Membres"></th><th></th></tr></thead><tbody id="bcb"></tbody></table></div>
       </div>
     </section>
-    <section id="v-ov" class="hide"><div class="dash" id="ovc"></div></section>
+    <section id="v-ov" class="hide"><div id="bankWarn" class="hide" style="margin:0 0 12px;padding:12px 14px;border:1.5px solid #b3321d;border-radius:12px;background:rgba(179,50,29,.12);font-weight:600;cursor:pointer" role="alert">⚠️ Compte de paiement non configuré : les clients et les candidats ne voient ni RIP ni CCP à copier. Cliquez ici pour le renseigner (Informations société).</div><div class="dash" id="ovc"></div></section>
     <section id="v-acc" class="hide">
       <div class="card" style="margin-bottom:12px"><h2 data-t="Nouveau compte administrateur"></h2>
         <div class="sub" style="margin-bottom:8px" data-t="Chaque personne qui gère les demandes a son propre compte : son nom apparaît en haut à droite et dans l’historique des actions. Un compte rattaché à une station ne voit que cette station (demandes, intervenants, avis, aperçu)."></div>
@@ -1965,6 +1965,11 @@ $('out').onclick=logout;
 setLang(lang);themeBtns();
 fetch('/api/health').then(seeVersion).catch(()=>{});
 if(token)start();
+
+/* warn the owner when the payment account is empty (customers/applicants would see no RIP/CCP to copy) */
+function chkBank(){fetch('/api/config').then(r=>r.json()).then(c=>{const B=c.bank||{},e=document.getElementById('bankWarn');if(!e)return;e.classList.toggle('hide',!!(B.rip||B.ccp||B.rib)||!(me&&hasPerm('co','view')))}).catch(()=>{})}
+document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#bankWarn')){const t=document.querySelector('.tab[data-v=co]');if(t)t.click()}});
+setInterval(chkBank,30000);setTimeout(chkBank,2500);
 </script>
 </body>
 </html>
