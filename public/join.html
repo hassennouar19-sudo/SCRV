@@ -266,7 +266,7 @@ function copyTxt(v,b){const ok=()=>{if(!b)return;const o=b.dataset.o||b.textCont
   try{navigator.clipboard.writeText(v).then(ok,fb)}catch(e){fb()}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-copy]');if(b){e.preventDefault();copyTxt(b.dataset.copy,b)}});
 function drawAcct(){const c=$('acctCard');if(!c)return;const B=BANK||{},rows=[['a_holder',B.holder,0],['a_ccp',B.ccp,0],['a_rip',B.rip,1],['a_rib',B.rib,1]].filter(x=>x[1]);
-  const show=rows.length&&!$('status').classList.contains('hide')&&lastStatus&&(lastStatus.state==='inactive'||lastStatus.status==='pending'||lastStatus.status==='approved');
+  const show=rows.length&&!$('status').classList.contains('hide')&&lastStatus&&(lastStatus.state==='inactive'||lastStatus.status==='approved');
   c.classList.toggle('hide',!show);const box=$('acctRows');box.textContent='';
   for(const [k,v,n] of rows){const d=document.createElement('div'),l=document.createElement('span');l.className='mute';l.textContent=T(k)+' ';const b=document.createElement('b');b.textContent=v;const bt=document.createElement('button');bt.type='button';bt.className='cpy';bt.dataset.copy=n?String(v).replace(/\s+/g,''):String(v);bt.textContent=T('copy');d.append(l,b,bt);box.appendChild(d)}}
 function applyLang(){

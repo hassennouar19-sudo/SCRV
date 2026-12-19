@@ -2,7 +2,7 @@
 
 ## v2.14.38 — Android apps (customer + join)
 
-- Join app: new "Compte S.C.R.V" card (holder, CCP, RIP, RIB) with Copy buttons, shown to pending, approved and inactive members. Data comes from Company Info.
+- Join app: new "Compte S.C.R.V" card (holder, CCP, RIP, RIB) with Copy buttons, shown to approved and inactive members. Data comes from Company Info.
 - Company name in the header follows the language in the customer app (FR/EN/AR/ZH/ES; Spanish was falling back to French) and in the join app (FR/EN/AR).
 - Layout: safe-area insets (status/navigation bar), no horizontal overflow at 320-412 px.
 - Camera: QR scan works without the browser BarcodeDetector (bundled jsQR), clear message when the camera is denied. The Android wrapper now asks for camera and location permission when the app opens.
