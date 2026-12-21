@@ -26,7 +26,8 @@ button,input,textarea{font:inherit;color:inherit}
 .brand .nm{display:flex;flex-direction:column;line-height:1.1}
 .brand .ar{font-size:22px;font-weight:800;font-family:"Segoe UI","Noto Naskh Arabic","Tahoma",system-ui,sans-serif}
 .brand .en{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--brand)}
-header{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px}
+header .ctl{flex-wrap:wrap;justify-content:flex-end;max-width:100%}#out{flex:none;white-space:nowrap;min-height:36px}
 .sp{margin-inline-start:auto}
 .identity{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:8px 11px;margin:0 0 9px;border:1px solid var(--line);border-radius:11px;background:var(--card);font-size:13px;font-weight:800}
 .identity .kind{background:var(--brand2);color:var(--brand);padding:3px 8px;border-radius:8px}
@@ -174,6 +175,7 @@ textarea.inp{min-height:70px;resize:vertical;margin-top:8px}
 </div>
 
 <script src="/driver-i18n.js?v=2.14.38"></script>
+<script src="/names-i18n.js"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
@@ -194,7 +196,7 @@ function categoryLabel(raw){
   'depannage':'breakdown','breakdown':'breakdown','roadside assistance':'breakdown',
   'piece de rechange':'parts','spare parts':'parts','parts':'parts'
  };
- const key=aliases[n];if(!key)return raw;
+ const key=aliases[n];if(!key)return dbName(raw,lang);
  const words={
   fr:{heavy:'Mécanique poids lourds',car:'Mécanique automobile',electric:'Électricité automobile',breakdown:'Dépannage',parts:'Pièces de rechange'},
   en:{heavy:'Heavy mechanic',car:'Car mechanic',electric:'Auto electrician',breakdown:'Roadside assistance',parts:'Spare parts'},
@@ -304,7 +306,7 @@ function subDraw(){
   let h='';
   if(I.pending){
     const p=I.pending,needP=p.proofRequired&&!p.proofs;
-    h=`<div class="card subc need"><h3>${needP?'📎':'⏳'} ${esc(t(needP?'subWaitProof':'subPending'))}</h3><div>${esc(t('subPendingD',{p:p.planNm,a:money(p.amount),m:subMethodName(p.method)}))}</div>`
+    h=`<div class="card subc need"><h3>${needP?'📎':'⏳'} ${esc(t(needP?'subWaitProof':'subPending'))}</h3><div>${esc(t('subPendingD',{p:dbName(p.planNm,lang),a:money(p.amount),m:subMethodName(p.method)}))}</div>`
      +`<p class="mute">${esc(t(p.method==='baridi'?'subBaridiHelp':'subCashHelp',{a:money(p.amount)}))}</p>`
      +(p.method==='baridi'?subBankHtml():'')
      +(p.proofRequired?(p.proofs?`<p class="proofok">✓ ${esc(t('subProofSent',{n:p.proofs}))}</p>`:`<p class="offerw">${esc(t('subProofNeedD'))}</p>`)
@@ -323,7 +325,7 @@ function subDraw(){
       if(!(I.plans||[]).length)h+=`<p class="mute">${esc(t('subNoPlan'))}</p>`;
       else{
         h+=`<div class="mute"><b>${esc(t('subPlans'))}</b></div>`;
-        for(const p of I.plans)h+=`<label class="plan ${p.id===subPick.plan?'on':''}"><input type="radio" name="subPlan" value="${p.id}" ${p.id===subPick.plan?'checked':''}><b>${esc(p.nm)}</b><span class="mute">${esc(t('subDays',{n:p.days}))}</span><b>${esc(p.amount?money(p.amount):t('subFree'))}</b></label>`;
+        for(const p of I.plans)h+=`<label class="plan ${p.id===subPick.plan?'on':''}"><input type="radio" name="subPlan" value="${p.id}" ${p.id===subPick.plan?'checked':''}><b>${esc(dbName(p.nm,lang))}</b><span class="mute">${esc(t('subDays',{n:p.days}))}</span><b>${esc(p.amount?money(p.amount):t('subFree'))}</b></label>`;
         if(cur&&cur.amount>0){
           h+=`<div class="mute" style="margin-top:12px"><b>${esc(t('subMethod'))}</b></div>`;
           for(const m of ['baridi','cash'])h+=`<label class="plan ${subPick.method===m?'on':''}"><input type="radio" name="subMethod" value="${m}" ${subPick.method===m?'checked':''}><b>${esc(t(m==='baridi'?'subBaridi':'subCash'))}</b></label>`;

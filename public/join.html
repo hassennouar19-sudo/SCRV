@@ -215,6 +215,7 @@ img,video,canvas,svg{max-width:100%}input,select,textarea,button{max-width:100%}
   </div>
 </div>
 
+<script src="/names-i18n.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const TR={
@@ -298,7 +299,7 @@ $('kind').addEventListener('change',e=>{if(e.target.name!=='kind')return;curKind
 function drawCats(){
   const k=kind(),keep=new Set([...document.querySelectorAll('#cats input:checked')].map(x=>x.value));
   $('cats').innerHTML='';
-  cats.filter(c=>c.kind===k).forEach(c=>{const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.value=c.id;i.checked=keep.has(c.id);l.append(i,document.createTextNode(c.nm));$('cats').append(l)});
+  cats.filter(c=>c.kind===k).forEach(c=>{const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.value=c.id;i.checked=keep.has(c.id);l.append(i,document.createTextNode(dbName(c.nm,lang)));$('cats').append(l)});
 }
 $('cats').addEventListener('change',()=>err0(''));
 function err0(m){const e=$('err0');e.textContent=m||'';e.classList.toggle('on',!!m)}
